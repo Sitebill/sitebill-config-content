@@ -2,6 +2,8 @@
 
 namespace App\Configs\Content;
 
+use App\Configs\Content\Http\AuthenticateSource;
+use App\Configs\Content\Http\IngestController;
 use App\Configs\Content\Support\ContentAccess;
 use App\Configs\Content\Models\Member;
 use App\Configs\Content\Models\Project;
@@ -9,6 +11,10 @@ use App\Entitlements\EntitlementCatalog;
 use App\Mcp\McpToolRegistry;
 use App\Models\Tenant;
 use App\Support\ConfigMemberRoles;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -19,9 +25,15 @@ use Illuminate\Support\ServiceProvider;
  */
 class ContentConfigServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__ . '/../config/content.php', 'content');
+    }
+
     public function boot(): void
     {
         $this->registerEntitlements();
+        $this->registerIngestRoutes();
         $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
 
         // Участник команды без роли admin: фронт покажет ему меню конфигурации (config_role в ответе /user).
@@ -43,6 +55,23 @@ class ContentConfigServiceProvider extends ServiceProvider
         foreach (ContentAccess::abilities() as $ability) {
             Gate::define($ability, fn ($user) => ContentAccess::can($user, $ability));
         }
+    }
+
+    /**
+     * REST приёма материалов для поставщиков. Тенант — по ключу источника (AuthenticateSource), не по хосту.
+     * Лимит считается по самому ключу и не зависит от порядка middleware.
+     */
+    private function registerIngestRoutes(): void
+    {
+        RateLimiter::for('content-ingest', static fn (Request $r) => Limit::perMinute(IngestController::REQUESTS_PER_MINUTE)
+            ->by('content-ingest:' . sha1((string) ($r->bearerToken() ?: $r->ip()))));
+
+        Route::prefix('api/v1/content/ingest')->middleware(['throttle:content-ingest', AuthenticateSource::class])->group(function () {
+            Route::get('ping', [IngestController::class, 'ping']);
+            Route::post('items', [IngestController::class, 'store']);
+            Route::get('items/{externalId}', [IngestController::class, 'show'])->where('externalId', '.+');
+            Route::delete('items/{externalId}', [IngestController::class, 'retract'])->where('externalId', '.+');
+        });
     }
 
     /** Лимиты тарифа конфигурации: проекты и участники команды (проверяются в резолверах через assertCanCreate). */

@@ -437,3 +437,156 @@ extend type Mutation {
         @guard @can(ability: "content.write", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\BatchResolver@adaptAll")
 }
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Intake of external materials (docs/roadmap/CONTENT_PIPELINE.md, phase 1): sources, the inbox list and manual entry.
+# Everything here needs content.manage (owner, editor): the inbox is the editor's working place.
+# ---------------------------------------------------------------------------------------------------------------------
+
+"A supplier of raw materials: an external service with a key, the built-in manual entry or a file import."
+type ContentSource {
+    id: ID!
+    name: String!
+    "api | manual | file"
+    channel: String!
+    "official | media | social | unknown"
+    trust: String!
+    "test: materials are accepted and visible but not processed. live: processed by the pipeline."
+    mode: String!
+    active: Boolean!
+    default_project_id: Int
+    "How often the source is expected to deliver, minutes. Used to notice a silent source."
+    expected_interval_min: Int
+    last_item_at: String
+    "First characters of the key, to recognise it in the list. The key itself is shown once."
+    key_prefix: String
+    items_total: Int!
+    items_today: Int!
+    "The source is live but has delivered nothing for twice the expected interval."
+    silent: Boolean!
+}
+
+"A source together with its freshly issued key. The key is never returned again."
+type ContentSourceWithKey {
+    source: ContentSource!
+    key: String!
+}
+
+type ContentItem {
+    id: ID!
+    source_id: Int!
+    source_name: String!
+    external_id: String!
+    "article | post | document | note"
+    kind: String!
+    title: String
+    excerpt: String!
+    "Full text. Only in the single-item query."
+    body: String
+    language: String
+    url: String
+    origin_name: String!
+    origin_type: String
+    "api | bot | feed | web | manual"
+    collection_method: String!
+    published_at: String
+    received_at: String!
+    "received | skipped | duplicate | routed | unrouted | retracted | error"
+    state: String!
+    skip_reason: String
+    "Accepted from a source in test mode: visible, not processed."
+    is_test: Boolean!
+    media_count: Int!
+    tags: [String!]!
+    forwarded_from: String
+}
+
+type ContentItemPage {
+    total: Int!
+    data: [ContentItem!]!
+}
+
+type ContentInboxCounters {
+    "Live materials waiting in the inbox."
+    received: Int!
+    "Materials from sources still in test mode."
+    test: Int!
+    sources_active: Int!
+    sources_silent: Int!
+}
+
+input ContentSourceInput {
+    name: String
+    trust: String
+    active: Boolean
+    default_project_id: Int
+    expected_interval_min: Int
+}
+
+input ContentManualItemInput {
+    title: String @rules(apply: ["nullable", "max:500"])
+    text: String! @rules(apply: ["required", "max:100000"])
+    "article | post | document | note"
+    kind: String @rules(apply: ["nullable", "in:article,post,document,note"])
+    url: String @rules(apply: ["nullable", "max:2000"])
+    origin_name: String @rules(apply: ["nullable", "max:200"])
+    "official | media | social | other"
+    origin_type: String @rules(apply: ["nullable", "in:official,media,social,other"])
+    language: String @rules(apply: ["nullable", "max:20"])
+    "ISO 8601 with an offset."
+    published_at: String
+}
+
+extend type Query {
+    contentSources: [ContentSource!]!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@sources")
+
+    contentItems(state: String source_id: Int is_test: Boolean search: String page: Int = 1 per_page: Int = 30): ContentItemPage!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@items")
+
+    contentItem(id: ID!): ContentItem!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@item")
+
+    contentInboxCounters: ContentInboxCounters!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@counters")
+}
+
+extend type Mutation {
+    "Creates a supplier source and returns its key. The key is shown once."
+    contentCreateSource(input: ContentSourceInput!): ContentSourceWithKey!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@createSource")
+
+    contentSaveSource(id: ID! input: ContentSourceInput!): ContentSource!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@saveSource")
+
+    "test | live"
+    contentSetSourceMode(id: ID! mode: String!): ContentSource!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@setSourceMode")
+
+    "Issues a new key; the old one stops working at once."
+    contentRotateSourceKey(id: ID!): ContentSourceWithKey!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@rotateSourceKey")
+
+    "Only a source without received materials can be deleted; otherwise disable it."
+    contentDeleteSource(id: ID!): Boolean!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@deleteSource")
+
+    "Adds a material by hand. It goes through the same checks as the supplier API."
+    contentAddManualItem(input: ContentManualItemInput!): ContentItem!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@addManualItem")
+
+    "Withdraws a material: the pipeline stops using it."
+    contentRetractItem(id: ID!): ContentItem!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@retractItem")
+}

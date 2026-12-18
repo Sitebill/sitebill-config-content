@@ -1,6 +1,19 @@
 import ContentHome from './components/configs/content/Home.vue'
 import ContentDashboard from './components/configs/content/Dashboard.vue'
-import type { ConfigModuleDefinition } from '~/core/configs/types'
+import type { ConfigModuleDefinition, ConfigNavContext, ConfigNavItem } from '~/core/configs/types'
+
+type NavT = ConfigNavContext['t']
+
+/**
+ * «Входящие» и «Источники» (docs/roadmap/CONTENT_PIPELINE.md §5.4). Пока пункта два, они идут плоско; когда у раздела
+ * появятся подпункты (правила, конвейер), «Источники» станут группой «Источники материалов».
+ */
+function intakeItems(t: NavT): ConfigNavItem[] {
+  return [
+    { label: t('content.nav_inbox'), icon: 'i-lucide-inbox', to: '/admin/content/inbox' },
+    { label: t('content.nav_sources'), icon: 'i-lucide-rss', to: '/admin/content/sources' },
+  ]
+}
 
 /**
  * Точка входа frontend-части конфигурации `content` — контент-фабрика (docs/roadmap/CONTENT_FACTORY.md).
@@ -21,6 +34,7 @@ export const contentConfigModule: ConfigModuleDefinition = {
   // «Команда» видна всем: страница сама сообщает, что настройка — дело владельца.
   adminMenuItems: ({ t }) => [
     { label: t('content.nav_dashboard'), icon: 'i-lucide-layout-dashboard', to: '/admin' },
+    ...intakeItems(t),
     { label: t('content.nav_plan'), icon: 'i-lucide-list-checks', to: '/admin/content/plan' },
     { label: t('content.nav_calendar'), icon: 'i-lucide-calendar-days', to: '/admin/content/calendar' },
     { label: t('content.nav_library'), icon: 'i-lucide-library', to: '/admin/content/library' },
@@ -33,6 +47,8 @@ export const contentConfigModule: ConfigModuleDefinition = {
   // Участники команды без роли admin: без «Команды» (её настраивает владелец), ассистент — кроме наблюдателя.
   memberMenuItems: ({ t, role }) => [
     { label: t('content.nav_dashboard'), icon: 'i-lucide-layout-dashboard', to: '/admin' },
+    // Входящие и источники — рабочее место редактора (content.manage); проверку права делает бэкенд.
+    ...(role === 'editor' ? intakeItems(t) : []),
     { label: t('content.nav_plan'), icon: 'i-lucide-list-checks', to: '/admin/content/plan' },
     { label: t('content.nav_calendar'), icon: 'i-lucide-calendar-days', to: '/admin/content/calendar' },
     { label: t('content.nav_library'), icon: 'i-lucide-library', to: '/admin/content/library' },

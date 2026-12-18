@@ -49,3 +49,18 @@ export const CM_DECIDE = gql`mutation CmDecide($publication_id: ID!, $decision: 
 const BATCH_FIELDS = 'batch_id total done skipped finished failed { platform_id error }'
 export const CM_AI_ADAPT_ALL = gql`mutation CmAiAdaptAll($publication_id: ID!) { contentAiAdaptAll(publication_id: $publication_id) { ${BATCH_FIELDS} } }`
 export const CM_BATCH = gql`query CmBatch($batch_id: String!) { contentBatch(batch_id: $batch_id) { ${BATCH_FIELDS} } }`
+
+// Приём внешних материалов (docs/roadmap/CONTENT_PIPELINE.md, фаза 1): источники и «Входящие».
+const SOURCE_FIELDS = 'id name channel trust mode active default_project_id expected_interval_min last_item_at key_prefix items_total items_today silent'
+const ITEM_FIELDS = 'id source_id source_name external_id kind title excerpt language url origin_name origin_type collection_method published_at received_at state skip_reason is_test media_count tags forwarded_from'
+export const CM_SOURCES = gql`query CmSources { contentSources { ${SOURCE_FIELDS} } }`
+export const CM_ITEMS = gql`query CmItems($state: String, $source_id: Int, $is_test: Boolean, $search: String, $page: Int, $per_page: Int) { contentItems(state: $state, source_id: $source_id, is_test: $is_test, search: $search, page: $page, per_page: $per_page) { total data { ${ITEM_FIELDS} } } }`
+export const CM_ITEM = gql`query CmItem($id: ID!) { contentItem(id: $id) { ${ITEM_FIELDS} body } }`
+export const CM_INBOX_COUNTERS = gql`query CmInboxCounters { contentInboxCounters { received test sources_active sources_silent } }`
+export const CM_CREATE_SOURCE = gql`mutation CmCreateSource($input: ContentSourceInput!) { contentCreateSource(input: $input) { key source { ${SOURCE_FIELDS} } } }`
+export const CM_SAVE_SOURCE = gql`mutation CmSaveSource($id: ID!, $input: ContentSourceInput!) { contentSaveSource(id: $id, input: $input) { ${SOURCE_FIELDS} } }`
+export const CM_SET_SOURCE_MODE = gql`mutation CmSetSourceMode($id: ID!, $mode: String!) { contentSetSourceMode(id: $id, mode: $mode) { ${SOURCE_FIELDS} } }`
+export const CM_ROTATE_SOURCE_KEY = gql`mutation CmRotateSourceKey($id: ID!) { contentRotateSourceKey(id: $id) { key source { ${SOURCE_FIELDS} } } }`
+export const CM_DELETE_SOURCE = gql`mutation CmDeleteSource($id: ID!) { contentDeleteSource(id: $id) }`
+export const CM_ADD_MANUAL_ITEM = gql`mutation CmAddManualItem($input: ContentManualItemInput!) { contentAddManualItem(input: $input) { ${ITEM_FIELDS} } }`
+export const CM_RETRACT_ITEM = gql`mutation CmRetractItem($id: ID!) { contentRetractItem(id: $id) { ${ITEM_FIELDS} } }`
