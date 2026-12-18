@@ -45,7 +45,7 @@ export const CM_AI_IDEAS = gql`mutation CmAiIdeas($project_id: Int!, $count: Int
 export const CM_AI_PLAN = gql`mutation CmAiPlan($project_id: Int!, $days: Int, $today: String, $locale: String) { contentAiPlan(project_id: $project_id, days: $days, today: $today, locale: $locale) { ${PROPOSAL_FIELDS} } }`
 export const CM_COMMENTS = gql`query CmComments($publication_id: ID!) { contentComments(publication_id: $publication_id) { id kind body author created_at } }`
 export const CM_ADD_COMMENT = gql`mutation CmAddComment($publication_id: ID!, $body: String!) { contentAddComment(publication_id: $publication_id, body: $body) { id kind body author created_at } }`
-export const CM_DECIDE = gql`mutation CmDecide($publication_id: ID!, $decision: ContentDecision!, $comment: String) { contentDecide(publication_id: $publication_id, decision: $decision, comment: $comment) { id kind body author created_at } }`
+export const CM_DECIDE = gql`mutation CmDecide($publication_id: ID!, $decision: ContentDecision!, $comment: String, $reason: String) { contentDecide(publication_id: $publication_id, decision: $decision, comment: $comment, reason: $reason) { id kind body author created_at } }`
 const BATCH_FIELDS = 'batch_id total done skipped finished failed { platform_id error }'
 export const CM_AI_ADAPT_ALL = gql`mutation CmAiAdaptAll($publication_id: ID!) { contentAiAdaptAll(publication_id: $publication_id) { ${BATCH_FIELDS} } }`
 export const CM_BATCH = gql`query CmBatch($batch_id: String!) { contentBatch(batch_id: $batch_id) { ${BATCH_FIELDS} } }`
@@ -115,11 +115,11 @@ export const CM_REPORT_SAVE = gql`mutation CmReportSave($id: ID!, $input: Conten
 export const CM_REPORT_DELETE = gql`mutation CmReportDelete($id: ID!) { contentReportChannelDelete(id: $id) }`
 export const CM_REPORT_TEST = gql`mutation CmReportTest($id: ID!) { contentReportTest(id: $id) { ${REPORT_CHANNEL_FIELDS} } }`
 
-const POLICY_FIELDS = 'version params { key group type value default min max options source } versions { version reason created_at }'
+const POLICY_FIELDS = 'version kill platform_enabled profiles { key config } params { key group type value default min max options source } versions { version reason created_at }'
 export const CM_POLICY = gql`query CmPolicy($p: ID) { contentPolicy(project_id: $p) { ${POLICY_FIELDS} } contentAutopublishReadiness(project_id: $p) { ready count window checks { key value target ok direction } } }`
-export const CM_POLICY_SAVE = gql`mutation CmPolicySave($p: ID, $config: String!, $reason: String) { contentPolicySave(project_id: $p, config: $config, reason: $reason) { ${POLICY_FIELDS} } }`
+export const CM_POLICY_SAVE = gql`mutation CmPolicySave($p: ID, $config: String!, $reason: String, $confirm: Boolean) { contentPolicySave(project_id: $p, config: $config, reason: $reason, confirm: $confirm) { ${POLICY_FIELDS} } }`
 export const CM_POLICY_RESTORE = gql`mutation CmPolicyRestore($p: ID, $version: Int!) { contentPolicyRestore(project_id: $p, version: $version) { ${POLICY_FIELDS} } }`
-export const CM_DECISIONS = gql`query CmDecisions($p: ID) { contentPublishDecisions(project_id: $p, limit: 100) { id publication_id title mode decision verdict reasons policy_version attempts human_action created_at } }`
+export const CM_DECISIONS = gql`query CmDecisions($p: ID) { contentPublishDecisions(project_id: $p, limit: 100) { id publication_id title mode decision verdict reasons policy_version attempts human_action auto_state hold_until auto_reason created_at } }`
 
 const DEST_FIELDS = 'id project_id name type mode allow_auto_publish active url method body body_format ref_path retract_url retract_method retract_body locale category ai_label_text header_names'
 const DELIVERY_FIELDS = 'id destination_id destination_name mode status external_ref error attempts sent_at published_at retracted_at retract_reason'
@@ -130,3 +130,7 @@ export const CM_DELIVERIES = gql`query CmDeliveries($publication_id: ID!) { cont
 export const CM_DELIVER = gql`mutation CmDeliver($publication_id: ID!, $destination_id: ID!, $mode: String) { contentDeliver(publication_id: $publication_id, destination_id: $destination_id, mode: $mode) { ${DELIVERY_FIELDS} } }`
 export const CM_RETRACT_DELIVERY = gql`mutation CmRetractDelivery($id: ID!) { contentRetractDelivery(id: $id) { ${DELIVERY_FIELDS} } }`
 export const CM_DELIVERY_PREVIEW = gql`query CmDeliveryPreview($publication_id: ID!, $destination_id: ID!, $mode: String) { contentDeliveryPreview(publication_id: $publication_id, destination_id: $destination_id, mode: $mode) { url method body } }`
+
+export const CM_POLICY_SIMULATE = gql`query CmPolicySimulate($p: ID, $config: String!) { contentPolicySimulate(project_id: $p, config: $config, limit: 100) { total skipped would_publish would_human changed human_total agree_old agree_new reasons { code count } changes { id title from to } } }`
+export const CM_AUTOPUBLISH_KILL = gql`mutation CmAutopublishKill($on: Boolean!) { contentAutopublishKill(on: $on) }`
+export const CM_CANCEL_AUTO = gql`mutation CmCancelAuto($id: ID!) { contentCancelAutoPublish(decision_id: $id) { id auto_state auto_reason } }`

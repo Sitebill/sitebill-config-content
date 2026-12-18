@@ -40,7 +40,7 @@ function apDraft(?array $checks = null, array $storyOver = [], int $sources = 2,
     $fact = new StoryFact(['story_id' => $story->id, 'text' => 'Отель на 120 номеров', 'included' => true, 'verified' => true, 'position' => 1]);
     $fact->tenant_id = $story->tenant_id;
     $fact->save();
-    $pub = new Publication(['project_id' => $project->id, 'title' => 'Отель', 'kind' => 'post', 'status' => 'draft', 'body' => 'Черновик системы: отель на 120 номеров откроется в Тивате.']);
+    $pub = new Publication(['project_id' => $project->id, 'title' => 'Отель', 'kind' => 'post', 'status' => 'draft', 'body' => 'Черновик системы: отель на 120 номеров откроется в Тивате. ' . str_repeat('Это спокойный текст без лишних чисел и ссылок. ', 6)]);
     $pub->tenant_id = $story->tenant_id;
     $pub->save();
     $checks ??= [['code' => 'numbers', 'ok' => true], ['code' => 'links', 'ok' => true], ['code' => 'length', 'ok' => true], ['code' => 'markup', 'ok' => true]];

@@ -50,7 +50,7 @@ final class PolicyService
      * Сохраняет новую версию. Сохраняется только то, что пришло: для тенанта — поверх его прежней версии, для проекта — набор
      * переопределений (null в значении снимает переопределение). Владелец меняет всё, редактор — только ужесточает.
      */
-    public function save(?int $projectId, array $changes, ?string $reason, User $user): Policy
+    public function save(?int $projectId, array $changes, ?string $reason, User $user, bool $confirm = false): Policy
     {
         $isOwner = ContentAccess::can($user, 'content.team');
         $previous = (array) $this->latest($projectId)?->config;
@@ -66,6 +66,19 @@ final class PolicyService
             }
             if ($reset) {
                 throw ValidationException::withMessages(['config' => 'Only the owner can reset parameters.']);
+            }
+        }
+        // Переход вверх по лестнице (§7.1, §7.3): только владелец, только когда условия готовности выполнены и с явным подтверждением.
+        $modes = PolicyConfig::schema()['mode']['options'];
+        if (isset($new['mode']) && array_search($new['mode'], $modes, true) > array_search($base['mode'], $modes, true) && in_array($new['mode'], ['limited', 'auto'], true)) {
+            if (! $confirm) {
+                throw ValidationException::withMessages(['config.mode' => 'confirmation_required']);
+            }
+            if (! config('content.autopublish.platform_enabled', true)) {
+                throw ValidationException::withMessages(['config.mode' => 'platform_disabled']);
+            }
+            if (! app(Readiness::class)->calculate($projectId)['ready']) {
+                throw ValidationException::withMessages(['config.mode' => 'not_ready']);
             }
         }
         $config = array_diff_key(array_replace($previous, $new), array_flip($reset));
@@ -84,15 +97,15 @@ final class PolicyService
         return $this->store($projectId, (array) $old->config, 'restore v' . $version, $user);
     }
 
-    private function store(?int $projectId, array $config, ?string $reason, User $user): Policy
+    public function store(?int $projectId, array $config, ?string $reason, ?User $user): Policy
     {
         return DB::transaction(function () use ($projectId, $config, $reason, $user) {
             // Номер версии общий для тенанта и проекта: по нему видно, какой политикой принято решение.
             $next = ((int) Policy::query()->max('version')) + 1;
             $policy = Policy::query()->create([
-                'project_id' => $projectId, 'version' => $next, 'config' => $config, 'reason' => $reason ? mb_substr($reason, 0, 200) : null, 'created_by' => $user->id,
+                'project_id' => $projectId, 'version' => $next, 'config' => $config, 'reason' => $reason ? mb_substr($reason, 0, 200) : null, 'created_by' => $user?->id,
             ]);
-            PipelineEvents::record('policy.saved', 'project', $projectId, ['version' => $next, 'keys' => array_keys($config)], 'info', $projectId);
+            PipelineEvents::record('policy.saved', 'project', $projectId, ['version' => $next, 'keys' => array_keys($config), 'mode' => $config['mode'] ?? null], ($config['mode'] ?? '') === 'off' || in_array($config['mode'] ?? '', ['limited', 'auto'], true) ? 'warn' : 'info', $projectId);
 
             return $policy;
         });

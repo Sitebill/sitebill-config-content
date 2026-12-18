@@ -20,7 +20,7 @@ const toast = useToast()
 const list = ref<Dest[]>([])
 const editing = ref<string | 'new' | null>(null)
 const busy = ref(false)
-const empty = () => ({ type: 'webhook', name: '', project_id: '', mode: 'draft', active: true, url: '', method: 'POST', body: '', body_format: 'json', ref_path: '', retract_url: '', retract_method: 'DELETE', retract_body: '', locale: 'ru', category: '', ai_label_text: '', headers: '' })
+const empty = () => ({ type: 'webhook', name: '', project_id: '', mode: 'draft', active: true, auto: false, url: '', method: 'POST', body: '', body_format: 'json', ref_path: '', retract_url: '', retract_method: 'DELETE', retract_body: '', locale: 'ru', category: '', ai_label_text: '', headers: '' })
 const f = reactive(empty())
 const keptHeaders = ref<string[]>([])
 
@@ -31,7 +31,7 @@ onMounted(load)
 
 function open(d?: Dest) {
   Object.assign(f, empty(), d ? {
-    type: d.type, name: d.name, project_id: d.project_id || '', mode: d.mode, active: d.active, url: d.url || '', method: d.method || 'POST', body: d.body || '', body_format: d.body_format || 'json',
+    type: d.type, name: d.name, project_id: d.project_id || '', mode: d.mode, active: d.active, auto: d.allow_auto_publish, url: d.url || '', method: d.method || 'POST', body: d.body || '', body_format: d.body_format || 'json',
     ref_path: d.ref_path || '', retract_url: d.retract_url || '', retract_method: d.retract_method || 'DELETE', retract_body: d.retract_body || '', locale: d.locale || 'ru', category: d.category || '', ai_label_text: d.ai_label_text || '',
   } : {})
   keptHeaders.value = d?.header_names || []
@@ -47,7 +47,7 @@ function parseHeaders(): { name: string; value: string }[] | null {
 
 async function save() {
   busy.value = true
-  const input: Record<string, unknown> = { name: f.name, project_id: f.project_id || null, mode: f.mode, active: f.active }
+  const input: Record<string, unknown> = { name: f.name, project_id: f.project_id || null, mode: f.mode, active: f.active, allow_auto_publish: f.auto }
   if (editing.value === 'new') input.type = f.type
   if (f.type === 'webhook') Object.assign(input, { url: f.url, method: f.method, body: f.body, body_format: f.body_format, ref_path: f.ref_path, retract_url: f.retract_url, retract_method: f.retract_method, retract_body: f.retract_body })
   else Object.assign(input, { locale: f.locale, category: f.category, ai_label_text: f.ai_label_text })
@@ -95,6 +95,7 @@ const projectName = (id?: string | null) => (id ? ws.projects.value.find(p => St
               <select v-model="f.mode" :class="CM_FIELD"><option value="draft">{{ t('content.dv_mode_draft') }}</option><option value="published">{{ t('content.dv_mode_published') }}</option></select>
             </UFormField>
             <label class="flex items-center gap-2 pt-6 text-sm"><input v-model="f.active" type="checkbox">{{ t('content.dest_active') }}</label>
+            <label class="flex items-start gap-2 pt-6 text-sm"><input v-model="f.auto" type="checkbox" class="mt-1"><span>{{ t('content.dest_auto') }}<span class="block text-xs text-muted">{{ t('content.dest_auto_hint') }}</span></span></label>
           </div>
 
           <template v-if="f.type === 'webhook'">

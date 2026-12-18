@@ -302,7 +302,42 @@ type ContentPolicyVersion {
     created_at: String
 }
 
+type ContentPolicyProfile {
+    key: String!
+    "JSON object of parameter values."
+    config: String!
+}
+
+type ContentSimulationReason {
+    code: String!
+    count: Int!
+}
+
+type ContentSimulationChange {
+    id: ID!
+    title: String!
+    from: String!
+    to: String!
+}
+
+"A dry run of draft settings over the recent decisions; nothing is published or saved."
+type ContentSimulation {
+    total: Int!
+    skipped: Int!
+    would_publish: Int!
+    would_human: Int!
+    changed: Int!
+    human_total: Int!
+    agree_old: Int!
+    agree_new: Int!
+    reasons: [ContentSimulationReason!]!
+    changes: [ContentSimulationChange!]!
+}
+
 type ContentPolicy {
+    kill: Boolean!
+    platform_enabled: Boolean!
+    profiles: [ContentPolicyProfile!]!
     version: Int!
     params: [ContentPolicyParam!]!
     versions: [ContentPolicyVersion!]!
@@ -338,6 +373,10 @@ type ContentPublishDecision {
     policy_version: Int!
     attempts: Int!
     human_action: String
+    "held | published | cancelled | blocked"
+    auto_state: String
+    hold_until: String
+    auto_reason: String
     created_at: String
 }
 
@@ -414,6 +453,10 @@ type ContentDeliveryPreview {
 }
 
 extend type Query {
+    "Dry run: recounts the recent decisions with draft settings (JSON). Publishes and saves nothing."
+    contentPolicySimulate(project_id: ID config: String! limit: Int = 100): ContentSimulation!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@simulate")
     contentDestinations: [ContentDestination!]!
         @guard @can(ability: "content.approve", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@destinations")
@@ -559,9 +602,19 @@ extend type Mutation {
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@retract")
 
     "Saves a new policy version. config is a JSON object of changed parameters (null resets a project override). The owner changes anything; an editor can only tighten."
-    contentPolicySave(project_id: ID config: String! reason: String @rules(apply: ["nullable", "max:200"])): ContentPolicy!
+    contentPolicySave(project_id: ID config: String! reason: String @rules(apply: ["nullable", "max:200"]) confirm: Boolean = false): ContentPolicy!
         @guard @can(ability: "content.manage", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@save")
+
+    "Emergency switch: on stops autopublish for the whole site at once and cancels everything waiting. Any manager may switch it on."
+    contentAutopublishKill(on: Boolean!): Boolean!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@kill")
+
+    "Cancels a publication waiting in the cancel window; it goes back to a human."
+    contentCancelAutoPublish(decision_id: ID!): ContentPublishDecision!
+        @guard @can(ability: "content.approve", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@cancelAuto")
 
     contentPolicyRestore(project_id: ID version: Int!): ContentPolicy!
         @guard @can(ability: "content.team", model: "Tenant")

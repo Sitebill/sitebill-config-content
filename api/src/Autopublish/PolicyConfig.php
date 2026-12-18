@@ -17,7 +17,7 @@ final class PolicyConfig
     public static function schema(): array
     {
         return [
-            'mode' => ['group' => 'mode', 'type' => 'enum', 'default' => 'off', 'options' => ['off', 'shadow'], 'tighten' => 'down'],
+            'mode' => ['group' => 'mode', 'type' => 'enum', 'default' => 'off', 'options' => ['off', 'shadow', 'limited', 'auto'], 'tighten' => 'down'],
             'verdict_min' => ['group' => 'decision', 'type' => 'int', 'default' => 85, 'min' => 70, 'max' => 100, 'tighten' => 'up'],
             'w_checks' => ['group' => 'decision', 'type' => 'float', 'default' => 0.4, 'min' => 0, 'max' => 1],
             'w_sources' => ['group' => 'decision', 'type' => 'float', 'default' => 0.3, 'min' => 0, 'max' => 1],
@@ -26,8 +26,14 @@ final class PolicyConfig
             'min_independent_sources' => ['group' => 'decision', 'type' => 'int', 'default' => 2, 'min' => 1, 'max' => 5, 'tighten' => 'up'],
             'single_source_trusts' => ['group' => 'decision', 'type' => 'set', 'default' => ['official'], 'options' => self::TRUSTS, 'tighten' => 'subset'],
             'blocked_categories' => ['group' => 'decision', 'type' => 'list', 'default' => ['законы и налоги', 'ВНЖ и визы', 'ипотека и финансы'], 'tighten' => 'superset'],
+            'allowed_categories' => ['group' => 'decision', 'type' => 'list', 'default' => [], 'tighten' => 'allowlist'],
             'hold_minutes' => ['group' => 'schedule', 'type' => 'int', 'default' => 30, 'min' => 5, 'max' => 1440, 'tighten' => 'up'],
             'daily_limit' => ['group' => 'schedule', 'type' => 'int', 'default' => 5, 'min' => 1, 'max' => 50, 'tighten' => 'down'],
+            'min_gap_minutes' => ['group' => 'schedule', 'type' => 'int', 'default' => 20, 'min' => 0, 'max' => 720, 'tighten' => 'up'],
+            'breaker_unpublish_count' => ['group' => 'breaker', 'type' => 'int', 'default' => 2, 'min' => 1, 'max' => 10, 'tighten' => 'down'],
+            'breaker_check_fail_rate' => ['group' => 'breaker', 'type' => 'float', 'default' => 0.3, 'min' => 0.1, 'max' => 0.8, 'tighten' => 'down'],
+            'breaker_delivery_errors' => ['group' => 'breaker', 'type' => 'int', 'default' => 3, 'min' => 1, 'max' => 10, 'tighten' => 'down'],
+            'breaker_fallback_mode' => ['group' => 'breaker', 'type' => 'enum', 'default' => 'shadow', 'options' => ['off', 'shadow']],
             'readiness_window_articles' => ['group' => 'readiness', 'type' => 'int', 'default' => 50, 'min' => 20, 'max' => 500, 'tighten' => 'up'],
             'readiness_min_as_is' => ['group' => 'readiness', 'type' => 'float', 'default' => 0.9, 'min' => 0.5, 'max' => 1, 'tighten' => 'up'],
             'readiness_max_edit' => ['group' => 'readiness', 'type' => 'float', 'default' => 0.05, 'min' => 0, 'max' => 0.3, 'tighten' => 'down'],
@@ -41,6 +47,16 @@ final class PolicyConfig
     public static function defaults(): array
     {
         return array_map(fn ($d) => $d['default'], self::schema());
+    }
+
+    /** Готовые стартовые наборы: меняют только значения, не схему, и не обходят границы (§7.5). */
+    public static function profiles(): array
+    {
+        return [
+            'cautious' => ['verdict_min' => 92, 'min_independent_sources' => 2, 'hold_minutes' => 120, 'daily_limit' => 2],
+            'standard' => ['verdict_min' => 85, 'min_independent_sources' => 2, 'hold_minutes' => 30, 'daily_limit' => 5],
+            'bold' => ['verdict_min' => 80, 'min_independent_sources' => 1, 'single_source_trusts' => ['official', 'media'], 'hold_minutes' => 15, 'daily_limit' => 15],
+        ];
     }
 
     /** Приводит и проверяет присланные значения. Неизвестный ключ или выход за границы — ошибка, а не молчаливая подгонка. */
@@ -109,6 +125,8 @@ final class PolicyConfig
             'up' => $new >= $old,
             'down' => $key === 'mode' ? array_search($new, $d['options'], true) <= array_search($old, $d['options'], true) : $new <= $old,
             'subset' => ! array_diff($new, $old),
+            // Пустой список разрешённых категорий — «все»: любое непустое сужение строже, а расширять можно только владельцу.
+            'allowlist' => $new && (! $old || ! array_diff($new, $old)),
             'superset' => ! array_diff($old, $new),
             default => $new == $old,
         };

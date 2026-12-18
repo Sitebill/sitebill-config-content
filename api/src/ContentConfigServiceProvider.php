@@ -36,7 +36,7 @@ class ContentConfigServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/content.php', 'content');
-        $this->commands([NodesTickCommand::class, ProcessBacklogCommand::class]);
+        $this->commands([NodesTickCommand::class, ProcessBacklogCommand::class, Console\AutopublishTickCommand::class]);
     }
 
     public function boot(): void
@@ -50,6 +50,7 @@ class ContentConfigServiceProvider extends ServiceProvider
         $this->registerNodeRoutes();
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             $schedule->command('content:nodes-tick')->everyMinute()->withoutOverlapping(5);
+            $schedule->command('content:autopublish-tick')->everyMinute()->withoutOverlapping(5);
             $schedule->command('content:process-backlog')->everyFiveMinutes()->withoutOverlapping(10);
         });
         $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');

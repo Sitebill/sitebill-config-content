@@ -16,6 +16,6 @@ class PublishDecision extends Model
 
     protected function casts(): array
     {
-        return ['config' => 'array', 'reasons' => 'array', 'inputs' => 'array', 'first_try_ok' => 'boolean', 'human_at' => 'datetime', 'created_at' => 'datetime', 'edit_ratio' => 'float'];
+        return ['config' => 'array', 'reasons' => 'array', 'inputs' => 'array', 'first_try_ok' => 'boolean', 'human_at' => 'datetime', 'hold_until' => 'datetime', 'auto_published_at' => 'datetime', 'created_at' => 'datetime', 'edit_ratio' => 'float'];
     }
 }

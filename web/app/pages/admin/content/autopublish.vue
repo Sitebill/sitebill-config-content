@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { CM_DECISIONS, CM_POLICY, CM_POLICY_RESTORE, CM_POLICY_SAVE } from '../../../graphql/content/documents'
+import { CM_AUTOPUBLISH_KILL, CM_CANCEL_AUTO, CM_DECISIONS, CM_POLICY, CM_POLICY_RESTORE, CM_POLICY_SAVE, CM_POLICY_SIMULATE } from '../../../graphql/content/documents'
 
 // «Автопубликация» (docs/roadmap/CONTENT_PIPELINE.md §7): готовность, настройки с версиями, журнал решений системы.
 // Публикации без человека здесь пока нет: режим «наблюдение» только записывает, что система сделала бы сама.
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 interface Param { key: string; group: string; type: string; value: string; default: string; min?: number | null; max?: number | null; options: string[]; source: string }
-interface Policy { version: number; params: Param[]; versions: { version: number; reason?: string | null; created_at?: string | null }[] }
+interface Policy { kill: boolean; platform_enabled: boolean; profiles: { key: string; config: string }[]; version: number; params: Param[]; versions: { version: number; reason?: string | null; created_at?: string | null }[] }
 interface Check { key: string; value: number | null; target: number; ok: boolean; direction: string }
-interface Decision { id: string; title: string; mode: string; decision: string; verdict: number; reasons: string[]; policy_version: number; attempts: number; human_action?: string | null; created_at?: string | null }
+interface Decision { id: string; title: string; mode: string; decision: string; verdict: number; reasons: string[]; policy_version: number; attempts: number; human_action?: string | null; auto_state?: string | null; hold_until?: string | null; auto_reason?: string | null; created_at?: string | null }
+interface Sim { total: number; skipped: number; would_publish: number; would_human: number; changed: number; human_total: number; agree_old: number; agree_new: number; reasons: { code: string; count: number }[]; changes: { id: string; title: string; from: string; to: string }[] }
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const ws = useContentWorkspace()
 const toast = useToast()
 
@@ -22,8 +23,11 @@ const decisions = ref<Decision[]>([])
 const edit = reactive<Record<string, string | string[]>>({})
 const reason = ref('')
 const busy = ref(false)
+const confirm = ref(false)
+const sim = ref<Sim | null>(null)
+const profile = ref('')
 
-const GROUPS = ['mode', 'decision', 'schedule', 'readiness']
+const GROUPS = ['mode', 'decision', 'schedule', 'breaker', 'readiness']
 const pid = () => (scope.value ? scope.value : null)
 const when = (v?: string | null) => (v ? new Date(v).toLocaleString(locale.value) : '')
 const pct = (v: number | null) => (v === null ? '—' : String(Math.round(v * 1000) / 10) + '%')
@@ -57,20 +61,57 @@ function typed(x: Param) {
   return v
 }
 
-async function save() {
-  if (!policy.value) return
+function changed() {
   const changes: Record<string, unknown> = {}
-  for (const x of policy.value.params) {
+  for (const x of policy.value?.params || []) {
     if (JSON.stringify(typed(x)) !== x.value) changes[x.key] = typed(x)
   }
+  return changes
+}
+
+const ERR = ['confirmation_required', 'not_ready', 'platform_disabled']
+const err = (e: unknown) => { const m = ws.errorText(e); return ERR.includes(m) ? t('content.ap_err_' + m) : m }
+
+function applyProfile() {
+  const p = policy.value?.profiles.find(x => x.key === profile.value)
+  if (!p || !policy.value) return
+  const cfg = JSON.parse(p.config) as Record<string, unknown>
+  for (const x of policy.value.params) {
+    if (!(x.key in cfg)) continue
+    const v = cfg[x.key]
+    edit[x.key] = x.type === 'list' ? (v as string[]).join('\n') : x.type === 'set' ? [...(v as string[])] : String(v)
+  }
+}
+
+async function simulate() {
+  const config = changed()
+  busy.value = true
+  try { sim.value = (await ws.query(CM_POLICY_SIMULATE, { p: pid(), config: JSON.stringify(config) })).contentPolicySimulate } catch (e) { toast.add({ title: err(e), color: 'error' }) } finally { busy.value = false }
+}
+
+async function setKill(on: boolean) {
+  try { await ws.mutate(CM_AUTOPUBLISH_KILL, { on }); toast.add({ title: t(on ? 'content.ap_kill_enabled' : 'content.ap_kill_disabled'), color: on ? 'warning' : 'success' }); await load() } catch (e) { toast.add({ title: err(e), color: 'error' }) }
+}
+
+async function cancelAuto(d: Decision) {
+  try { await ws.mutate(CM_CANCEL_AUTO, { id: d.id }); await load() } catch (e) { toast.add({ title: err(e), color: 'error' }) }
+}
+
+const left = (iso?: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 60000)) : 0)
+
+async function save() {
+  if (!policy.value) return
+  const changes = changed()
   if (!Object.keys(changes).length) { toast.add({ title: t('content.ap_nothing'), color: 'neutral' }); return }
   busy.value = true
   try {
-    fill((await ws.mutate(CM_POLICY_SAVE, { p: pid(), config: JSON.stringify(changes), reason: reason.value.trim() || null })).contentPolicySave)
+    fill((await ws.mutate(CM_POLICY_SAVE, { p: pid(), config: JSON.stringify(changes), reason: reason.value.trim() || null, confirm: confirm.value })).contentPolicySave)
     reason.value = ''
+    confirm.value = false
+    sim.value = null
     toast.add({ title: t('content.ap_saved'), color: 'success' })
     await load()
-  } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) } finally { busy.value = false }
+  } catch (e) { toast.add({ title: err(e), color: 'error' }) } finally { busy.value = false }
 }
 
 async function resetKey(x: Param) {
@@ -92,6 +133,7 @@ function toggleOption(key: string, o: string) {
   const cur = edit[key] as string[]
   edit[key] = cur.includes(o) ? cur.filter(x => x !== o) : [...cur, o]
 }
+const raising = computed(() => ['limited', 'auto'].includes(String(edit.mode)) && policy.value && !['limited', 'auto'].includes(JSON.parse(policy.value.params.find(p => p.key === 'mode')!.value)))
 const inputType = (x: Param) => (x.type === 'int' || x.type === 'float' ? 'number' : 'text')
 </script>
 
@@ -100,7 +142,13 @@ const inputType = (x: Param) => (x.type === 'int' || x.type === 'float' ? 'numbe
     <UCard v-if="!ws.canManage.value"><p class="py-6 text-center text-muted">{{ t('content.denied') }}</p></UCard>
     <template v-else>
       <p class="max-w-3xl text-sm text-muted">{{ t('content.ap_intro') }}</p>
-      <UAlert color="warning" variant="subtle" icon="i-lucide-shield-check" :title="t('content.ap_notice')" />
+      <UAlert v-if="policy?.kill" color="error" variant="subtle" icon="i-lucide-octagon-x" :title="t('content.ap_kill_active')">
+        <template #actions><UButton size="xs" color="neutral" variant="outline" :label="t('content.ap_kill_off')" :disabled="!ws.canManage.value" @click="setKill(false)" /></template>
+      </UAlert>
+      <UAlert v-else color="warning" variant="subtle" icon="i-lucide-shield-check" :title="t('content.ap_notice')">
+        <template #actions><UButton size="xs" color="error" variant="outline" icon="i-lucide-octagon-x" :label="t('content.ap_kill_on')" @click="setKill(true)" /></template>
+      </UAlert>
+      <UAlert v-if="policy && !policy.platform_enabled" color="error" variant="subtle" :title="t('content.ap_platform_off')" />
       <div class="flex flex-wrap items-center gap-2">
         <select v-model="scope" :class="CM_FIELD" class="!w-auto min-w-52">
           <option value="">{{ t('content.rules_scope_all') }}</option>
@@ -147,6 +195,21 @@ const inputType = (x: Param) => (x.type === 'int' || x.type === 'float' ? 'numbe
               </UFormField>
             </div>
           </section>
+          <div class="flex flex-wrap items-end gap-2">
+            <UFormField :label="t('content.ap_profile')">
+              <select v-model="profile" :class="CM_FIELD" class="!w-auto"><option value="">—</option><option v-for="p in policy.profiles" :key="p.key" :value="p.key">{{ t('content.ap_profile_' + p.key) }}</option></select>
+            </UFormField>
+            <UButton type="button" size="sm" color="neutral" variant="outline" :disabled="!profile" :label="t('content.ap_profile_apply')" @click="applyProfile" />
+            <UButton type="button" size="sm" color="neutral" variant="outline" icon="i-lucide-flask-conical" :loading="busy" :label="t('content.ap_simulate')" @click="simulate" />
+          </div>
+          <div v-if="sim" class="rounded-md border border-default p-3 text-sm">
+            <p class="font-medium">{{ t('content.ap_sim_result', { total: sim.total, publish: sim.would_publish, human: sim.would_human, changed: sim.changed }) }}</p>
+            <p v-if="sim.human_total" class="text-muted">{{ t('content.ap_sim_agree', { old: sim.agree_old, now: sim.agree_new, n: sim.human_total }) }}</p>
+            <p v-if="sim.skipped" class="text-xs text-muted">{{ t('content.ap_sim_skipped', { n: sim.skipped }) }}</p>
+            <p v-if="sim.reasons.length" class="mt-1 flex flex-wrap gap-1"><span v-for="r in sim.reasons" :key="r.code" class="rounded bg-elevated px-1.5 text-xs">{{ t('content.ap_r_' + r.code) }}: {{ r.count }}</span></p>
+            <ul v-if="sim.changes.length" class="mt-1 space-y-0.5 text-xs"><li v-for="c in sim.changes" :key="c.id">{{ c.title }}: {{ t('content.ap_decision_' + c.from) }} → {{ t('content.ap_decision_' + c.to) }}</li></ul>
+          </div>
+          <label v-if="raising" class="flex items-start gap-2 rounded-md border border-warning p-3 text-sm"><input v-model="confirm" type="checkbox" class="mt-1"><span>{{ t('content.ap_confirm_raise') }}</span></label>
           <UFormField :label="t('content.rules_reason')"><UInput v-model="reason" class="w-full" maxlength="200" /></UFormField>
           <p class="text-xs text-muted">{{ t('content.ap_editor_hint') }}</p>
           <UButton type="submit" :loading="busy" :label="t('content.save')" />
@@ -162,6 +225,10 @@ const inputType = (x: Param) => (x.type === 'int' || x.type === 'float' ? 'numbe
             <span class="text-muted">{{ t('content.ap_verdict', { n: d.verdict }) }}</span>
             <span v-for="r in d.reasons" :key="r" class="rounded bg-elevated px-1.5 text-xs">{{ t('content.ap_r_' + r) }}</span>
             <span v-if="d.human_action" class="text-xs text-muted">→ {{ t('content.ap_human_' + d.human_action) }}</span>
+            <UBadge v-if="d.auto_state" :color="d.auto_state === 'published' ? 'success' : d.auto_state === 'held' ? 'warning' : 'neutral'" variant="subtle" size="sm" :label="t('content.ap_auto_' + d.auto_state)" />
+            <span v-if="d.auto_state === 'held'" class="text-xs text-muted">{{ t('content.ap_hold_left', { n: left(d.hold_until) }) }}</span>
+            <UButton v-if="d.auto_state === 'held' && ws.canApprove.value" size="xs" color="error" variant="outline" :label="t('content.ap_cancel')" @click="cancelAuto(d)" />
+            <span v-else-if="d.auto_reason" class="text-xs text-muted">{{ te('content.ap_r_' + d.auto_reason) ? t('content.ap_r_' + d.auto_reason) : t('content.ap_ar_' + d.auto_reason) }}</span>
             <span class="ml-auto text-xs text-muted">{{ when(d.created_at) }} · v{{ d.policy_version }}</span>
           </li>
         </ul>

@@ -16,6 +16,7 @@ type Item = { id: number | string; kind: 'comment' | 'approve' | 'return'; body:
 const items = ref<Item[]>([])
 const text = ref('')
 const busy = ref(false)
+const reason = ref('')
 
 async function load() {
   try { items.value = (await ws.query(CM_COMMENTS, { publication_id: props.publicationId })).contentComments } catch { items.value = [] }
@@ -35,7 +36,7 @@ async function send() {
 async function decide(decision: 'approve' | 'return') {
   busy.value = true
   try {
-    const res = await ws.mutate(CM_DECIDE, { publication_id: props.publicationId, decision, comment: text.value.trim() || null })
+    const res = await ws.mutate(CM_DECIDE, { publication_id: props.publicationId, decision, comment: text.value.trim() || null, reason: decision === 'return' && reason.value ? reason.value : null })
     items.value = [...items.value, res.contentDecide]
     text.value = ''
     await ws.reload()
@@ -66,6 +67,9 @@ const when = (iso: string) => new Intl.DateTimeFormat(String(locale.value), { da
         <UButton size="xs" :loading="busy" :disabled="!text.trim()" icon="i-lucide-send" :label="t('content.discuss_send')" @click="send" />
         <template v-if="ws.canApprove.value && status === 'review'">
           <UButton size="xs" color="success" :loading="busy" icon="i-lucide-check" :label="t('content.discuss_approve')" @click="decide('approve')" />
+          <select v-model="reason" :class="CM_FIELD" class="!w-auto !py-1 text-xs" :aria-label="t('content.rev_reason')">
+            <option value="">{{ t('content.rev_reason_none') }}</option><option value="fact_error">{{ t('content.rev_reason_fact_error') }}</option><option value="style">{{ t('content.rev_reason_style') }}</option><option value="other">{{ t('content.rev_reason_other') }}</option>
+          </select>
           <UButton size="xs" color="warning" variant="soft" :loading="busy" :disabled="!text.trim()" icon="i-lucide-undo-2" :label="t('content.discuss_return')" @click="decide('return')" />
         </template>
       </div>

@@ -36,52 +36,77 @@ final class DecisionService
             'decision' => $decision, 'verdict' => $verdict, 'reasons' => $reasons, 'inputs' => $inputs, 'draft_body' => $body,
         ];
         if ($row) {
-            $row->forceFill($attrs + ['attempts' => $row->attempts + 1])->save();
-
-            return $row;
+            $row->forceFill($attrs + ['attempts' => $row->attempts + 1, 'auto_state' => null, 'hold_until' => null, 'auto_reason' => null])->save();
+        } else {
+            $row = PublishDecision::query()->create($attrs + ['attempts' => 1, 'first_try_ok' => $allOk]);
+        }
+        // Решение «публиковать» в режиме limited/auto ставится в ожидание: окно отмены, потом повторная проверка и выдача.
+        if ($decision === 'publish') {
+            app(AutoPublisher::class)->hold($row, $eff['config'], $story->category);
         }
 
-        return PublishDecision::query()->create($attrs + ['attempts' => 1, 'first_try_ok' => $allOk]);
+        return $row;
     }
 
     /** @return array{0: string, 1: int, 2: list<string>, 3: array} решение, оценка 0–100, стоп-факторы, снимок входных данных */
     public function evaluate(Story $story, array $checks, array $cfg): array
     {
         $items = Item::query()->whereIn('id', fn ($q) => $q->select('item_id')->from('content_story_items')->where('story_id', $story->id))->get(['id', 'source_id', 'retracted_at']);
-        $trusts = Source::query()->whereIn('id', $items->pluck('source_id')->unique())->pluck('trust', 'id');
-        $independent = $items->pluck('source_id')->unique()->count();
-        $bestTrust = $trusts->map(fn ($t) => self::TRUST_WEIGHT[$t] ?? 0.3)->max() ?? 0.3;
+        $trusts = Source::query()->whereIn('id', $items->pluck('source_id')->unique())->pluck('trust')->values()->all();
         $facts = StoryFact::query()->where('story_id', $story->id)->where('included', true)->get(['verified']);
-        $factsOk = $facts->count() ? $facts->where('verified', true)->count() / $facts->count() : 0.0;
         $passed = count(array_filter($checks, fn ($c) => ! empty($c['ok'])));
-        $checksShare = $checks ? $passed / count($checks) : 0.0;
-        $history = $this->historyShare((int) $story->project_id);
 
-        $sourcesScore = min(1.0, $independent / max(1, (int) $cfg['min_independent_sources'])) * $bestTrust;
+        // Снимок хранит всё, что нужно для пересчёта («что если») без обращения к живым данным.
+        $inputs = [
+            'checks_passed' => $passed, 'checks_total' => count($checks), 'independent_sources' => $items->pluck('source_id')->unique()->count(), 'trusts' => $trusts,
+            'facts_verified_share' => $facts->count() ? round($facts->where('verified', true)->count() / $facts->count(), 3) : 0.0, 'unverified_facts' => $facts->contains(fn ($f) => ! $f->verified),
+            'history_share' => round($this->historyShare((int) $story->project_id), 3), 'category' => $story->category, 'has_updates' => (bool) $story->has_updates,
+            'retracted' => $items->contains(fn ($i) => $i->retracted_at !== null),
+        ];
+        $today = PublishDecision::query()->where('project_id', $story->project_id)->where('decision', 'publish')->where('created_at', '>=', now()->subDay())->count();
+        [$decision, $verdict, $reasons] = self::judge($inputs, $cfg, $today);
+
+        return [$decision, $verdict, $reasons, $inputs + ['verdict_min' => (int) $cfg['verdict_min']]];
+    }
+
+    /**
+     * Чистая функция решения по снимку входных данных и настройкам — на ней же считается симуляция «что если».
+     * $today — сколько решений «публиковать» у проекта уже было за сутки.
+     *
+     * @return array{0: string, 1: int, 2: list<string>}
+     */
+    public static function judge(array $in, array $cfg, int $today): array
+    {
+        $trusts = (array) ($in['trusts'] ?? []);
+        $best = collect($trusts)->map(fn ($t) => self::TRUST_WEIGHT[$t] ?? 0.3)->max() ?? 0.3;
+        $total = (int) ($in['checks_total'] ?? 0);
+        $checksShare = $total ? (int) $in['checks_passed'] / $total : 0.0;
+        $independent = (int) ($in['independent_sources'] ?? 0);
+        $sourcesScore = min(1.0, $independent / max(1, (int) $cfg['min_independent_sources'])) * $best;
         $w = ['checks' => (float) $cfg['w_checks'], 'sources' => (float) $cfg['w_sources'], 'facts' => (float) $cfg['w_facts'], 'history' => (float) $cfg['w_history']];
         $sum = array_sum($w) ?: 1.0;
-        $verdict = (int) round(100 * ($w['checks'] * $checksShare + $w['sources'] * $sourcesScore + $w['facts'] * $factsOk + $w['history'] * $history) / $sum);
+        $verdict = (int) round(100 * ($w['checks'] * $checksShare + $w['sources'] * $sourcesScore + $w['facts'] * (float) ($in['facts_verified_share'] ?? 0) + $w['history'] * (float) ($in['history_share'] ?? 0.5)) / $sum);
 
         $reasons = [];
-        if ($passed < count($checks) || ! $checks) {
+        if (! $total || (int) $in['checks_passed'] < $total) {
             $reasons[] = 'checks_failed';
         }
-        if ($story->has_updates) {
+        if (! empty($in['has_updates'])) {
             $reasons[] = 'has_updates';
         }
-        if ($items->contains(fn ($i) => $i->retracted_at)) {
+        if (! empty($in['retracted'])) {
             $reasons[] = 'source_retracted';
         }
-        if ($facts->contains(fn ($f) => ! $f->verified)) {
+        if (! empty($in['unverified_facts'])) {
             $reasons[] = 'unverified_facts';
         }
-        if ($independent < (int) $cfg['min_independent_sources'] && ! $trusts->contains(fn ($t) => in_array($t, (array) $cfg['single_source_trusts'], true))) {
+        if ($independent < (int) $cfg['min_independent_sources'] && ! collect($trusts)->contains(fn ($t) => in_array($t, (array) $cfg['single_source_trusts'], true))) {
             $reasons[] = 'single_source_untrusted';
         }
-        if ($story->category && collect((array) $cfg['blocked_categories'])->contains(fn ($c) => mb_strtolower($c) === mb_strtolower($story->category))) {
+        $cat = mb_strtolower((string) ($in['category'] ?? ''));
+        if ($cat !== '' && collect((array) $cfg['blocked_categories'])->contains(fn ($c) => mb_strtolower($c) === $cat)) {
             $reasons[] = 'blocked_category';
         }
-        $today = PublishDecision::query()->where('project_id', $story->project_id)->where('decision', 'publish')->where('created_at', '>=', now()->subDay())->count();
         if ($today >= (int) $cfg['daily_limit']) {
             $reasons[] = 'daily_limit';
         }
@@ -89,12 +114,7 @@ final class DecisionService
             $reasons[] = 'low_verdict';
         }
 
-        $inputs = [
-            'checks' => ['passed' => $passed, 'total' => count($checks)], 'independent_sources' => $independent, 'best_trust' => array_search($bestTrust, self::TRUST_WEIGHT, true) ?: 'unknown',
-            'facts_verified_share' => round($factsOk, 3), 'history_share' => round($history, 3), 'category' => $story->category, 'verdict_min' => (int) $cfg['verdict_min'],
-        ];
-
-        return [$reasons ? 'human' : 'publish', $verdict, $reasons, $inputs];
+        return [$reasons ? 'human' : 'publish', $verdict, $reasons];
     }
 
     /** Доля «одобрено без правок» среди последних 20 действий редактора по проекту; пока данных мало — нейтральные 0,5. */
@@ -118,7 +138,7 @@ final class DecisionService
         } else {
             $action = 'rejected';
         }
-        $row?->forceFill(['human_action' => $action, 'human_at' => now()])->save();
+        $row?->forceFill(['human_action' => $action, 'human_at' => now()] + ($row->auto_state === 'held' ? ['auto_state' => 'cancelled', 'auto_reason' => 'human_decided'] : []))->save();
 
         return ReviewEvent::query()->create([
             'project_id' => $pub->project_id, 'publication_id' => $pub->id, 'story_id' => $row?->story_id, 'action' => $action,
