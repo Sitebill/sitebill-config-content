@@ -51,7 +51,7 @@ export const CM_AI_ADAPT_ALL = gql`mutation CmAiAdaptAll($publication_id: ID!) {
 export const CM_BATCH = gql`query CmBatch($batch_id: String!) { contentBatch(batch_id: $batch_id) { ${BATCH_FIELDS} } }`
 
 // Приём внешних материалов (docs/roadmap/CONTENT_PIPELINE.md, фаза 1): источники и «Входящие».
-const SOURCE_FIELDS = 'id name channel trust mode active default_project_id expected_interval_min last_item_at key_prefix items_total items_today silent adapter url fetch_interval_min max_items_per_run secret_ref secret_mode paused_reason next_run_at'
+const SOURCE_FIELDS = 'id name channel trust mode active default_project_id expected_interval_min last_item_at key_prefix items_total items_today silent adapter url fetch_interval_min max_items_per_run adapter_config secret_ref secret_mode paused_reason next_run_at'
 const ITEM_FIELDS = 'id source_id source_name external_id kind title excerpt language url origin_name origin_type collection_method published_at received_at state skip_reason is_test media_count tags forwarded_from'
 export const CM_SOURCES = gql`query CmSources { contentSources { ${SOURCE_FIELDS} } }`
 export const CM_ITEMS = gql`query CmItems($state: String, $source_id: Int, $is_test: Boolean, $search: String, $page: Int, $per_page: Int) { contentItems(state: $state, source_id: $source_id, is_test: $is_test, search: $search, page: $page, per_page: $per_page) { total data { ${ITEM_FIELDS} } } }`
@@ -101,3 +101,9 @@ export const CM_DRAFT_STORY = gql`mutation CmDraftStory($id: ID!, $locale: Strin
 export const CM_REPROCESS_ITEMS = gql`mutation CmReprocessItems($state: String!) { contentReprocessItems(state: $state) }`
 export const CM_PIPELINE_RULES = gql`query CmPipelineRules($project_id: Int) { contentPipelineRules(project_id: $project_id) { ${RULES_FIELDS} } contentStoryCounters { unrouted skipped } contentSources { id name channel } }`
 export const CM_SAVE_PIPELINE_RULES = gql`mutation CmSavePipelineRules($project_id: Int, $input: ContentPipelineRulesInput!, $reason: String) { contentSavePipelineRules(project_id: $project_id, input: $input, reason: $reason) { ${RULES_FIELDS} } }`
+
+// Telegram (MTProto): согласие владельца и вход в аккаунт командами узлу.
+export const CM_TG_CONSENT = gql`query CmTgConsent { contentTelegramConsent }`
+export const CM_TG_ACCEPT = gql`mutation CmTgAccept { contentAcceptTelegramConsent }`
+export const CM_TG_LOGIN = gql`mutation CmTgLogin($id: ID!, $step: String!, $secret_name: String!, $api_id: String, $api_hash: String, $phone: String, $code: String, $password: String) { contentNodeTelegramLogin(id: $id, step: $step, secret_name: $secret_name, api_id: $api_id, api_hash: $api_hash, phone: $phone, code: $code, password: $password) { command_id status } }`
+export const CM_TG_LOGIN_RESULT = gql`query CmTgLoginResult($command_id: ID!) { contentTelegramLoginResult(command_id: $command_id) { status result detail } }`

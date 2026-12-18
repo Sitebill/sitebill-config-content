@@ -12,6 +12,7 @@ use App\Configs\Content\Models\Source;
 use App\Configs\Content\Models\SourceRun;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Серверная сторона протокола узлов сбора (docs/roadmap/CONTENT_NODE_PROTOCOL.md). Тенант уже определён вызывающим:
@@ -58,8 +59,21 @@ final class NodeService
     {
         $acked = array_filter((array) ($in['acked'] ?? []), 'is_scalar');
         foreach ($acked as $id) {
-            NodeCommand::query()->where('node_id', $node->id)->whereKey($id)->whereNull('acked_at')->update(['acked_at' => now(), 'result' => 'ok']);
+            // Вход в Telegram без ответа узла — не «ок»: статус неизвестен, секретные данные стираем в любом случае.
+            NodeCommand::query()->where('node_id', $node->id)->whereKey($id)->whereNull('acked_at')->whereNotIn('type', NodeCommand::TG_TYPES)->update(['acked_at' => now(), 'result' => 'ok']);
+            NodeCommand::query()->where('node_id', $node->id)->whereKey($id)->whereNull('acked_at')->whereIn('type', NodeCommand::TG_TYPES)->update(['acked_at' => now(), 'result' => 'no_result', 'payload' => null]);
         }
+        foreach ((array) ($in['results'] ?? []) as $r) {
+            if (! is_array($r) || ! isset($r['id'])) {
+                continue;
+            }
+            NodeCommand::query()->where('node_id', $node->id)->whereKey((int) ltrim((string) $r['id'], 'c'))->whereNull('acked_at')->whereIn('type', NodeCommand::TG_TYPES)->update([
+                'acked_at' => now(), 'result' => $this->str($r['result'] ?? 'error', 40), 'result_detail' => $this->str($r['detail'] ?? null, 200), 'payload' => null,
+            ]);
+        }
+        // Команда входа, которую узел так и не забрал, не должна хранить телефон и код дольше пятнадцати минут.
+        NodeCommand::query()->where('node_id', $node->id)->whereNull('acked_at')->whereIn('type', NodeCommand::TG_TYPES)->where('issued_at', '<', now()->subMinutes(15))
+            ->update(['acked_at' => now(), 'result' => 'expired', 'payload' => null]);
 
         $was = $node->status;
         $node->forceFill([
@@ -78,8 +92,8 @@ final class NodeService
             PipelineEvents::record('node.online', 'node', $node->id);
         }
 
-        $commands = NodeCommand::query()->where('node_id', $node->id)->whereNull('acked_at')->orderBy('id')->get(['id', 'type'])
-            ->map(fn ($c) => ['id' => 'c' . $c->id, 'type' => $c->type])->all();
+        $commands = NodeCommand::query()->where('node_id', $node->id)->whereNull('acked_at')->orderBy('id')->get(['id', 'type', 'payload'])
+            ->map(fn ($c) => ['id' => 'c' . $c->id, 'type' => $c->type] + (in_array($c->type, NodeCommand::TG_TYPES, true) ? ['payload' => $c->payload ?: new \stdClass()] : []))->all();
 
         return ['next_in_s' => Node::HEARTBEAT_EVERY, 'config_etag' => $this->configEtag($node), 'commands' => $commands];
     }
@@ -102,6 +116,75 @@ final class NodeService
         }
 
         return $cmd;
+    }
+
+    /**
+     * Шаг входа в Telegram-аккаунт (docs/NODE_PROTOCOL.md §10). Данные шага уходят узлу в ответе на heartbeat и стираются при ответе.
+     *
+     * @param  array<string, mixed>  $in
+     */
+    public function telegramLogin(Node $node, string $step, array $in, ?int $userId): NodeCommand
+    {
+        $type = ['start' => 'tg_login_start', 'code' => 'tg_login_code', 'password' => 'tg_login_password'][$step] ?? null;
+        if (! $type) {
+            throw ValidationException::withMessages(['step' => 'Allowed values: start, code, password.']);
+        }
+        if (! in_array($node->status, ['online', 'degraded'], true) || ! in_array('telegram', (array) $node->capabilities, true)) {
+            throw ValidationException::withMessages(['id' => 'The node is offline or has no Telegram adapter.']);
+        }
+        $name = (string) ($in['secret_name'] ?? '');
+        if (! preg_match('/^[a-z0-9_.-]{1,120}$/i', $name)) {
+            throw ValidationException::withMessages(['secret_name' => 'Use letters, digits, dot, dash and underscore.']);
+        }
+        $payload = ['secret_name' => $name];
+        if ($step === 'start') {
+            if (! Setting::get('telegram_consent')) {
+                throw ValidationException::withMessages(['consent' => 'Accept the Telegram collection terms first.']);
+            }
+            $apiId = (string) ($in['api_id'] ?? '');
+            $apiHash = (string) ($in['api_hash'] ?? '');
+            $phone = preg_replace('/[\s()-]+/', '', (string) ($in['phone'] ?? ''));
+            if (! preg_match('/^\d{3,12}$/', $apiId) || ! preg_match('/^[a-f0-9]{32}$/i', $apiHash) || ! preg_match('/^\+?\d{7,15}$/', (string) $phone)) {
+                throw ValidationException::withMessages(['api_id' => 'Check api_id, api_hash and the phone number.']);
+            }
+            $payload += ['api_id' => (int) $apiId, 'api_hash' => $apiHash, 'phone' => $phone];
+        } elseif ($step === 'code') {
+            $payload['code'] = preg_replace('/\D+/', '', (string) ($in['code'] ?? ''));
+            if (strlen($payload['code']) < 4 || strlen($payload['code']) > 8) {
+                throw ValidationException::withMessages(['code' => 'Enter the code from Telegram.']);
+            }
+        } else {
+            $payload['password'] = (string) ($in['password'] ?? '');
+            if ($payload['password'] === '' || mb_strlen($payload['password']) > 256) {
+                throw ValidationException::withMessages(['password' => 'Enter the password.']);
+            }
+        }
+        // Новый вход вместо незавершённого: старые команды этого узла закрываем, чтобы узел не брал устаревший шаг.
+        NodeCommand::query()->where('node_id', $node->id)->whereNull('acked_at')->whereIn('type', NodeCommand::TG_TYPES)->update(['acked_at' => now(), 'result' => 'superseded', 'payload' => null]);
+
+        return NodeCommand::query()->create(['node_id' => $node->id, 'type' => $type, 'issued_by' => $userId, 'issued_at' => now(), 'ref' => $name, 'payload' => $payload]);
+    }
+
+    /**
+     * Узел сохраняет строку сессии после входа. Принимаем только под именем, которое менеджер сам назвал в недавней команде входа
+     * этого узла: узел с ключом не может записать произвольный секрет фабрики.
+     */
+    public function storeSession(Node $node, string $name, string $value): Secret
+    {
+        $ok = NodeCommand::query()->where('node_id', $node->id)->whereIn('type', NodeCommand::TG_TYPES)->where('ref', $name)->where('issued_at', '>=', now()->subHour())->exists();
+        $data = json_decode($value, true);
+        if (! $ok || ! is_array($data) || empty($data['session']) || empty($data['api_id']) || empty($data['api_hash']) || strlen($value) > 20000) {
+            throw ValidationException::withMessages(['name' => 'The session is not expected.']);
+        }
+        $secret = Secret::query()->where('name', $name)->first() ?? new Secret(['name' => $name]);
+        $secret->fill(['type' => 'session', 'note' => $secret->note ?: 'Telegram']);
+        $secret->setValue($value, null);
+        $secret->save();
+        PipelineEvents::record('secret.rotated', 'secret', $secret->id, ['name' => $name, 'version' => $secret->version, 'by_node' => $node->id], 'warn');
+        // Повторный вход чинит источники, остановленные из-за слетевшей сессии.
+        Source::query()->where('secret_ref', $name)->where('paused_reason', 'auth_failed')->update(['paused_reason' => null, 'fail_streak' => 0, 'next_run_at' => null]);
+
+        return $secret;
     }
 
     public function revoke(Node $node): void
@@ -223,6 +306,11 @@ final class NodeService
             if ($secrets === false) {
                 continue; // секрета нет в фабрике, а режим требует его: не отдаём задание, оно ждёт исправления
             }
+            // Один аккаунт Telegram — одно активное задание: две сессии одним ключом Telegram считает подозрительными.
+            if ($source->adapter === 'telegram' && $source->secret_ref && SourceRun::query()->whereIn('status', ['leased', 'running'])
+                ->whereIn('source_id', Source::query()->where('secret_ref', $source->secret_ref)->pluck('id'))->exists()) {
+                continue;
+            }
             $host = strtolower((string) parse_url((string) $source->url, PHP_URL_HOST));
             // Вежливость к домену: одно задание на домен за интервал, даже при нескольких узлах.
             if ($host !== '' && ! Cache::add("content-domain:{$node->tenant_id}:{$host}", 1, $interval)) {
@@ -302,6 +390,9 @@ final class NodeService
         ])->save();
 
         $payload = ['source_id' => $source->id, 'run_id' => $run->id, 'node_id' => $node->id];
+        if (! empty($stats['flood_wait_s'])) {
+            PipelineEvents::record('source.flood_wait', 'source', $source->id, $payload + ['seconds' => (int) $stats['flood_wait_s']], 'warn');
+        }
         if ($status === 'done' || $status === 'partial') {
             $source->forceFill([
                 'cursor' => $advance ? ($in['cursor'] ?? $source->cursor) : $source->cursor, 'fail_streak' => 0,
@@ -328,6 +419,9 @@ final class NodeService
             $source->paused_reason = 'robots_denied';
             PipelineEvents::record('run.denied', 'source', $source->id, $payload, 'warn');
             PipelineEvents::record('source.paused_auto', 'source', $source->id, $payload + ['reason' => 'robots_denied'], 'warn');
+        } elseif ($code === 'protected_channel') {
+            $source->paused_reason = 'protected_channel';
+            PipelineEvents::record('source.paused_auto', 'source', $source->id, $payload + ['reason' => 'protected_channel'], 'warn');
         } elseif ($code === 'auth_failed') {
             $source->paused_reason = 'auth_failed';
             PipelineEvents::record('source.auth_failed', 'source', $source->id, $payload, 'warn');

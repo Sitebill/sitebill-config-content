@@ -16,6 +16,7 @@ from .client import Factory, LeaseLost, Revoked, Upgrade
 from .config import Settings
 from .fetcher import Fetcher
 from .runner import execute
+from .tglogin import Login
 
 log = logging.getLogger("content_node.agent")
 
@@ -36,6 +37,9 @@ class Agent:
         self.counters = {"done": 0, "failed": 0}
         self.items = {}
         self.pending_acks: list[str] = []
+        self.pending_results: list[dict] = []
+        self.login: Login | None = None
+        self.tg_seen: set[str] = set()  # команда входа приходит в каждом heartbeat, пока фабрика не получила ответ: второй раз её не выполняем
         self.last_error: dict[int, dict] = {}
         self.started = time.monotonic()
         self.lock = threading.Lock()
@@ -116,10 +120,24 @@ class Agent:
             elif t == "shutdown":
                 self.draining = True
                 self.stop.set()
+            elif t in ("tg_login_start", "tg_login_code", "tg_login_password"):
+                # Ответ придёт отдельно (results): шаг входа идёт в сети, heartbeat его не ждёт. Подтверждения «ок» тут нет.
+                if cid in self.tg_seen:
+                    continue
+                self.tg_seen.add(cid)
+                threading.Thread(target=self._tg_step, args=(cid, t, c.get("payload") or {}), name="tg-step", daemon=True).start()
+                continue
             else:
                 log.warning("неизвестная команда %s — игнорируется", t)
             if cid:
                 self.pending_acks.append(cid)
+
+    def _tg_step(self, cid: str, type_: str, payload: dict) -> None:
+        if self.login is None:
+            self.login = Login(self.factory.put_secret)
+        result, detail = self.login.handle(type_, payload)
+        with self.lock:
+            self.pending_results.append({"id": cid, "result": result, **({"detail": detail} if detail else {})})
 
     # ------------------------------------------------------------------ heartbeat
 
@@ -132,12 +150,16 @@ class Agent:
         metrics = self.fetcher.metrics.snapshot_and_reset() if self.fetcher else {}
         metrics.update(window_s=30, runs=run_snapshot, items=items, queue_depth=0)
         acks, self.pending_acks = self.pending_acks, []
+        with self.lock:
+            results, self.pending_results = self.pending_results, []
         payload = {"uptime_s": int(time.monotonic() - self.started), "concurrency": self._concurrency(), "running": self.running,
-                   "capabilities": self.capabilities, "metrics": metrics, "acked": acks}
+                   "capabilities": self.capabilities, "metrics": metrics, "acked": acks, "results": results}
         try:
             answer = self.factory.heartbeat(payload)
         except Exception:
             self.pending_acks = acks + self.pending_acks  # подтверждения не теряем, если связи не было
+            with self.lock:
+                self.pending_results = results + self.pending_results
             raise
         self._apply(answer.get("commands", []))
         self._touch_health()

@@ -61,6 +61,7 @@ def execute(run: dict, factory: Factory, fetcher: Fetcher, counters: dict) -> No
         done = _complete(factory, run_id, fetcher, {
             "status": status, "cursor": result.cursor,
             "stats": {"fetched": result.stats.get("fetched", len(result.items)), "sent": fetched["sent"], "skipped": result.stats.get("skipped", 0),
+                      **({"flood_wait_s": result.stats["flood_wait_s"]} if result.stats.get("flood_wait_s") else {}),
                       "duration_ms": int((time.monotonic() - started) * 1000), "http": dict(fetcher.metrics.http)},
         }, host_of(run["url"]))
         log.info("run %s %s: sent=%s accepted=%s duplicate=%s rejected=%s cursor_advanced=%s", run_id, status, fetched["sent"],

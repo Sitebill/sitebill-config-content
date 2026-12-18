@@ -66,9 +66,12 @@ def matches(pattern: str | None, value: str) -> bool:
 
 
 def _registry() -> dict:
-    from . import api, html, rss, sitemap
+    from . import api, html, rss, sitemap, telegram
 
-    return {"rss": rss.fetch, "sitemap": sitemap.fetch, "html": html.fetch, "api": api.fetch}
+    found = {"rss": rss.fetch, "sitemap": sitemap.fetch, "html": html.fetch, "api": api.fetch}
+    if telegram.AVAILABLE:  # в базовом образе telethon нет — адаптер не заявляется
+        found["telegram"] = telegram.fetch
+    return found
 
 
 def adapters() -> dict:

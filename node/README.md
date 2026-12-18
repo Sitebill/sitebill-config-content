@@ -56,3 +56,13 @@ docker run -d --restart unless-stopped --name content-node \
 pip install -r requirements-dev.txt
 python -m pytest tests
 ```
+
+## Telegram (MTProto)
+
+Адаптер `telegram` читает публичные каналы через официальный клиентский API Telegram от имени **отдельного** аккаунта (не личного). В базовый образ он не входит:
+
+```
+docker build --build-arg REQUIREMENTS=requirements-telegram.txt -t content-node-telegram .
+```
+
+Правила и мастер входа — в [docs/NODE_PROTOCOL.md](../docs/NODE_PROTOCOL.md) §10. Коротко: адаптер только читает; берёт только каналы из источников; свои `api_id`/`api_hash` с my.telegram.org; пауза между запросами; `FloodWait` ждёт и сообщает; защищённые каналы (`noforwards`) не собирает. Вход в аккаунт выполняется из админки («Узлы сбора» → «Подключить Telegram-аккаунт»); сессия сохраняется в фабрике как секрет и на диске узла не лежит.

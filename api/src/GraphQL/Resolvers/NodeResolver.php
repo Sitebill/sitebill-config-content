@@ -4,6 +4,7 @@ namespace App\Configs\Content\GraphQL\Resolvers;
 
 use App\Configs\Content\Ingest\PipelineEvents;
 use App\Configs\Content\Models\Node;
+use App\Configs\Content\Models\NodeCommand;
 use App\Configs\Content\Models\Secret;
 use App\Configs\Content\Models\Setting;
 use App\Configs\Content\Models\Source;
@@ -76,6 +77,36 @@ final class NodeResolver
         PipelineEvents::record('node.command', 'node', $node->id, ['type' => $args['type']]);
 
         return $this->nodeRow($node->refresh(), 0);
+    }
+
+    /** Шаг входа в Telegram-аккаунт: команда узлу с данными шага (стираются, когда узел ответил). */
+    public function telegramLogin(mixed $root, array $args): array
+    {
+        $node = Node::query()->findOrFail($args['id']);
+        $cmd = $this->nodes->telegramLogin($node, (string) $args['step'], $args, Auth::id());
+        PipelineEvents::record('node.tg_login', 'node', $node->id, ['step' => $args['step'], 'secret' => $cmd->ref]);
+
+        return ['command_id' => $cmd->id, 'status' => 'pending', 'result' => null, 'detail' => null];
+    }
+
+    public function telegramLoginResult(mixed $root, array $args): array
+    {
+        $cmd = NodeCommand::query()->whereIn('type', NodeCommand::TG_TYPES)->findOrFail($args['command_id']);
+
+        return ['command_id' => $cmd->id, 'status' => $cmd->acked_at ? 'done' : 'pending', 'result' => $cmd->result, 'detail' => $cmd->result_detail];
+    }
+
+    public function telegramConsent(): bool
+    {
+        return (bool) Setting::get('telegram_consent');
+    }
+
+    public function acceptTelegramConsent(): bool
+    {
+        Setting::put('telegram_consent', ['user_id' => Auth::id(), 'at' => now()->toDateTimeString()]);
+        PipelineEvents::record('telegram.consent', 'tenant', 0, ['user_id' => Auth::id()], 'warn');
+
+        return true;
     }
 
     public function revokeNode(mixed $root, array $args): array
@@ -240,6 +271,24 @@ final class NodeResolver
         if (isset($in['active'])) {
             $f['active'] = (bool) $in['active'];
         }
+        $adapter = $f['adapter'] ?? $source->adapter;
+        if (array_key_exists('adapter_config', $in) || ($adapter === 'telegram' && ! $source->exists)) {
+            $f['adapter_config'] = $this->adapterConfig($adapter, $in['adapter_config'] ?? ($source->adapter_config ? json_encode($source->adapter_config) : null));
+        }
+        if ($adapter === 'telegram') {
+            if (! Setting::get('telegram_consent')) {
+                throw ValidationException::withMessages(['adapter' => 'Accept the Telegram collection terms first.']);
+            }
+            $channel = $f['adapter_config']['channel'] ?? ($source->adapter_config['channel'] ?? null);
+            if (! $channel) {
+                throw ValidationException::withMessages(['adapter_config' => 'Enter the channel name.']);
+            }
+            $f['url'] = 'https://t.me/' . $channel;
+            $ref = array_key_exists('secret_ref', $f) ? $f['secret_ref'] : $source->secret_ref;
+            if ($ref && Source::query()->where('adapter', 'telegram')->where('secret_ref', $ref)->when($source->exists, fn ($q) => $q->whereKeyNot($source->id))->count() >= (int) config('content.telegram.max_channels_per_account', 30)) {
+                throw ValidationException::withMessages(['secret_ref' => 'Too many channels for one Telegram account.']);
+            }
+        }
         if (! $source->exists && (empty($f['name']) || empty($f['adapter']) || empty($f['url']))) {
             throw ValidationException::withMessages(['name' => 'Name, adapter and address are required.']);
         }
@@ -301,6 +350,25 @@ final class NodeResolver
         ];
     }
 
+    /** JSON-настройки адаптера. У telegram — только известные поля с границами; у остальных — объект как есть (до 4 КБ). */
+    private function adapterConfig(?string $adapter, ?string $json): array
+    {
+        $data = $json === null || $json === '' ? [] : json_decode($json, true);
+        if (! is_array($data) || strlen((string) $json) > 4000) {
+            throw ValidationException::withMessages(['adapter_config' => 'Enter a JSON object up to 4 KB.']);
+        }
+        if ($adapter !== 'telegram') {
+            return $data;
+        }
+        $channel = preg_replace('#^(https?://)?t\.me/#i', '', trim((string) ($data['channel'] ?? '')));
+        $channel = ltrim((string) $channel, '@');
+        if (! preg_match('/^[A-Za-z][A-Za-z0-9_]{3,31}$/', (string) $channel)) {
+            throw ValidationException::withMessages(['adapter_config' => 'Enter a public channel name like @name.']);
+        }
+
+        return ['channel' => $channel, 'min_interval_s' => max(1, min(60, (int) ($data['min_interval_s'] ?? 3))), 'backfill_days' => max(0, min(60, (int) ($data['backfill_days'] ?? 7)))];
+    }
+
     private function sourceRow(Source $s): array
     {
         return [
@@ -309,7 +377,7 @@ final class NodeResolver
             'last_item_at' => $s->last_item_at?->toDateTimeString(), 'key_prefix' => $s->key_prefix,
             'items_total' => $s->items()->count(), 'items_today' => 0, 'silent' => false,
             'adapter' => $s->adapter, 'url' => $s->url, 'fetch_interval_min' => $s->fetch_interval_min, 'max_items_per_run' => $s->max_items_per_run,
-            'secret_ref' => $s->secret_ref, 'secret_mode' => $s->secret_mode, 'paused_reason' => $s->paused_reason,
+            'adapter_config' => $s->adapter_config ? json_encode($s->adapter_config, JSON_UNESCAPED_UNICODE) : null, 'secret_ref' => $s->secret_ref, 'secret_mode' => $s->secret_mode, 'paused_reason' => $s->paused_reason,
             'next_run_at' => $s->next_run_at?->toDateTimeString(), 'node_selector' => $this->labelPairs($s->node_selector),
         ];
     }

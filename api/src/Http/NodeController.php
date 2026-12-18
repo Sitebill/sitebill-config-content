@@ -35,6 +35,14 @@ class NodeController
         return response()->json($this->nodes->heartbeat($this->node($request), $this->nodes->normalizeAcks($request->all())));
     }
 
+    /** Узел отдаёт строку сессии Telegram после входа (docs/NODE_PROTOCOL.md §10). Принимается только под ожидаемым именем. */
+    public function putSecret(Request $request, string $name): JsonResponse
+    {
+        $secret = $this->nodes->storeSession($this->node($request), $name, (string) $request->input('value', ''));
+
+        return response()->json(['name' => $secret->name, 'version' => $secret->version]);
+    }
+
     public function config(Request $request): JsonResponse
     {
         $config = $this->nodes->config($this->node($request));

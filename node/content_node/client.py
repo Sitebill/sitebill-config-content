@@ -56,6 +56,10 @@ class Factory:
     def heartbeat(self, payload: dict) -> dict:
         return self._call("POST", "/heartbeat", {"version": VERSION, **payload}).json()
 
+    def put_secret(self, name: str, value: str) -> None:
+        """Строка сессии Telegram после входа: фабрика примет её только под именем, которое назвал менеджер."""
+        self._call("PUT", f"/secrets/{name}", {"value": value})
+
     def config(self) -> dict | None:
         """None — настройки не менялись (304)."""
         r = self._call("GET", "/config", headers={"If-None-Match": self._etag} if self._etag else None)

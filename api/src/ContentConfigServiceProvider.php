@@ -99,6 +99,7 @@ class ContentConfigServiceProvider extends ServiceProvider
             Route::middleware(['throttle:content-node', AuthenticateNode::class])->group(function () {
                 Route::post('heartbeat', [NodeController::class, 'heartbeat']);
                 Route::get('config', [NodeController::class, 'config']);
+                Route::put('secrets/{name}', [NodeController::class, 'putSecret'])->where('name', '[A-Za-z0-9_.-]{1,120}');
                 Route::post('leases', [NodeController::class, 'leases']);
                 Route::post('runs/{run}/progress', [NodeController::class, 'progress'])->whereNumber('run');
                 Route::post('runs/{run}/complete', [NodeController::class, 'complete'])->whereNumber('run');

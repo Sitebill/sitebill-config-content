@@ -247,6 +247,14 @@ type ContentBatchFailure {
 }
 
 extend type Query {
+    contentTelegramLoginResult(command_id: ID!): ContentTelegramLogin!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@telegramLoginResult")
+
+    contentTelegramConsent: Boolean!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@telegramConsent")
+
     "Role of the current user in the content team: owner | editor | author | approver | viewer."
     contentMyRole: String!
         @guard @can(ability: "content.read", model: "Tenant")
@@ -473,7 +481,9 @@ type ContentSource {
     secret_ref: String
     "factory: the secret is stored here and sent with a task. node: it stays on the node."
     secret_mode: String
-    "Why the source is paused automatically: failures | robots_denied | auth_failed"
+    "Adapter settings as JSON (telegram: channel, min_interval_s, backfill_days)"
+    adapter_config: String
+    "Why the source is paused automatically: failures | robots_denied | auth_failed | protected_channel"
     paused_reason: String
     next_run_at: String
     node_selector: [ContentLabel!]
@@ -710,7 +720,17 @@ input ContentNodeSourceInput {
     max_items_per_run: Int
     secret_ref: String
     secret_mode: String
+    adapter_config: String
     node_selector: [ContentLabelInput!]
+}
+
+type ContentTelegramLogin {
+    command_id: ID!
+    "pending | done"
+    status: String!
+    "code_sent | need_password | ok | or an error code"
+    result: String
+    detail: String
 }
 
 type ContentSourceRun {
@@ -769,6 +789,16 @@ extend type Mutation {
     contentRevokeNode(id: ID!): ContentNode!
         @guard @can(ability: "content.team", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@revokeNode")
+
+    "Telegram login step: start (secret_name, api_id, api_hash, phone) | code | password. Poll contentTelegramLoginResult."
+    contentNodeTelegramLogin(id: ID! step: String! secret_name: String! api_id: String api_hash: String phone: String code: String password: String): ContentTelegramLogin!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@telegramLogin")
+
+    "The owner confirms the risks of reading Telegram channels with an account (docs/NODE_PROTOCOL.md section 10)"
+    contentAcceptTelegramConsent: Boolean!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@acceptTelegramConsent")
 
     contentDeleteNode(id: ID!): Boolean!
         @guard @can(ability: "content.team", model: "Tenant")

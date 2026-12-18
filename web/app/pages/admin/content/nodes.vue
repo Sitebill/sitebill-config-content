@@ -22,6 +22,8 @@ const nodes = ref<NodeRow[]>([])
 const secrets = ref<SecretRow[]>([])
 const nodeEdit = ref<{ node: NodeRow | null } | null>(null)
 const secretEdit = ref<{ secret: SecretRow | null } | null>(null)
+const tgLogin = ref(false)
+const tgNodes = computed(() => nodes.value.filter(n => ['online', 'degraded'].includes(n.status) && n.capabilities.includes('telegram')).map(n => ({ id: n.id, name: n.name })))
 const codeFor = ref('')
 const coll = reactive({ user_agent: '', bot_page: '', domain_min_interval_s: '5', retries: '3', timeout_s: '20', robots_ttl_s: '86400' })
 const collBusy = ref(false)
@@ -165,6 +167,7 @@ async function saveCollector() {
       <div class="mt-2 flex items-center gap-3">
         <h3 class="text-sm font-semibold uppercase tracking-wide text-muted">{{ t('content.secrets_title') }}</h3>
         <UButton size="xs" icon="i-lucide-plus" color="neutral" variant="outline" :label="t('content.secret_add')" @click="secretEdit = { secret: null }" />
+        <UButton size="xs" icon="i-lucide-send" color="neutral" variant="outline" :disabled="!tgNodes.length" :title="tgNodes.length ? undefined : t('content.tg_no_node')" :label="t('content.tg_connect')" @click="tgLogin = true" />
       </div>
       <p class="max-w-3xl text-sm text-muted">{{ t('content.secret_intro') }}</p>
       <UCard v-if="!secrets.length"><p class="py-6 text-center text-muted">{{ t('content.secret_empty') }}</p></UCard>
@@ -186,6 +189,7 @@ async function saveCollector() {
     </template>
 
     <ConfigsContentNodeModal v-if="nodeEdit" :node="nodeEdit.node" @close="nodeEdit = null" @saved="load" />
+    <ConfigsContentTelegramLoginModal v-if="tgLogin" :nodes="tgNodes" @close="tgLogin = false" @saved="load" />
     <ConfigsContentSecretModal v-if="secretEdit" :secret="secretEdit.secret" @close="secretEdit = null" @saved="load" />
     <ConfigsContentExpandableModal v-if="codeFor" :title="t('content.node_code_title')" @close="codeFor = ''">
       <ConfigsContentNodeCode :code="codeFor" @close="codeFor = ''" />
