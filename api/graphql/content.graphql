@@ -246,7 +246,50 @@ type ContentBatchFailure {
     error: String!
 }
 
+type ContentReportBot {
+    id: ID!
+    name: String!
+    username: String
+}
+
+"Telegram group for factory reports. status: pending (waiting for /link) | expired | active | disabled."
+type ContentReportChannel {
+    id: ID!
+    bot_id: ID!
+    bot_username: String
+    title: String
+    project_id: ID
+    status: String!
+    minimal: Boolean!
+    locale: String!
+    last_error: String
+    linked_at: String
+    expires_at: String
+}
+
+"The one-time code is shown only here; the database keeps only its hash."
+type ContentReportLink {
+    channel: ContentReportChannel!
+    code: String!
+    command: String!
+}
+
+input ContentReportChannelInput {
+    project_id: ID
+    minimal: Boolean
+    locale: String @rules(apply: ["nullable", "in:ru,en,sr,tg"])
+    status: String @rules(apply: ["nullable", "in:active,disabled"])
+}
+
 extend type Query {
+    contentReportBots: [ContentReportBot!]!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReportResolver@bots")
+
+    contentReportChannels: [ContentReportChannel!]!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReportResolver@channels")
+
     contentTelegramLoginResult(command_id: ID!): ContentTelegramLogin!
         @guard @can(ability: "content.team", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@telegramLoginResult")
@@ -340,6 +383,24 @@ input ContentAiInput {
 }
 
 extend type Mutation {
+    "Starts connecting a Telegram group: returns the command with a one-time code for a group administrator to send there."
+    contentReportLink(bot_id: ID! project_id: ID minimal: Boolean = false locale: String = "ru" @rules(apply: ["in:ru,en,sr,tg"])): ContentReportLink!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReportResolver@link")
+
+    contentReportChannelSave(id: ID! input: ContentReportChannelInput!): ContentReportChannel!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReportResolver@save")
+
+    contentReportChannelDelete(id: ID!): Boolean!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReportResolver@delete")
+
+    "Sends a test message to the group; the result shows whether Telegram accepted it (last_error / status)."
+    contentReportTest(id: ID!): ContentReportChannel!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReportResolver@test")
+
     "Adds a user of this site to the team or changes his role."
     contentSaveMember(input: ContentMemberInput!): ContentMember!
         @guard @can(ability: "content.team", model: "Tenant")

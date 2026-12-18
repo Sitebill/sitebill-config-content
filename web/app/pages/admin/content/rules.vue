@@ -104,6 +104,8 @@ const when = (v?: string | null) => v ? new Intl.DateTimeFormat(String(locale.va
         </form>
       </UCard>
 
+      <ConfigsContentReportChannels v-if="!scope" />
+
       <UCard v-if="counters.unrouted || counters.skipped">
         <p class="mb-2 text-sm text-muted">{{ t('content.rules_reprocess_hint') }}</p>
         <div class="flex flex-wrap gap-2">

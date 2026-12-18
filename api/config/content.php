@@ -13,6 +13,13 @@ return [
         // Сколько каналов читает один аккаунт (docs/NODE_PROTOCOL.md §10, правило 4): больше — выше риск ограничений со стороны Telegram.
         'max_channels_per_account' => (int) env('CONTENT_TELEGRAM_MAX_CHANNELS', 30),
     ],
+    'reports' => [
+        // Отчёты в Telegram-группы: общий выключатель и очередь отправки (сбой Telegram не должен тормозить обработку материалов).
+        'enabled' => (bool) env('CONTENT_REPORTS_ENABLED', true),
+        'queue' => env('CONTENT_REPORTS_QUEUE', 'default'),
+        // Минимальный промежуток между правками одного трекера, секунд.
+        'min_interval_s' => (int) env('CONTENT_REPORTS_MIN_INTERVAL', 2),
+    ],
     'pipeline' => [
         // Обработка принятых материалов (склейка в сюжеты). Выключатель нужен для обслуживания и тестов.
         'enabled' => (bool) env('CONTENT_PIPELINE_ENABLED', true),

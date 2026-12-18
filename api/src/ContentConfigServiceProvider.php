@@ -11,6 +11,9 @@ use App\Configs\Content\Http\NodeController;
 use App\Configs\Content\Support\ContentAccess;
 use App\Configs\Content\Models\Member;
 use App\Configs\Content\Models\Project;
+use App\Configs\Content\Models\Story;
+use App\Configs\Content\Reports\ReportService;
+use App\Messenger\GroupCommandRegistry;
 use App\Entitlements\EntitlementCatalog;
 use App\Mcp\McpToolRegistry;
 use App\Models\Tenant;
@@ -39,6 +42,10 @@ class ContentConfigServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerEntitlements();
+        // Трекер сюжета в Telegram: любое сохранение сюжета ставит правку сообщения в очередь (внутри сам отбор «нужно ли»).
+        Story::saved(fn (Story $s) => ReportService::touch($s));
+        // Команда /link, написанная боту в группе (ядро ботов передаёт групповые команды реестру).
+        $this->app->make(GroupCommandRegistry::class)->register('link', fn (...$a) => app(ReportService::class)->handleLink(...$a));
         $this->registerIngestRoutes();
         $this->registerNodeRoutes();
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {

@@ -107,3 +107,10 @@ export const CM_TG_CONSENT = gql`query CmTgConsent { contentTelegramConsent }`
 export const CM_TG_ACCEPT = gql`mutation CmTgAccept { contentAcceptTelegramConsent }`
 export const CM_TG_LOGIN = gql`mutation CmTgLogin($id: ID!, $step: String!, $secret_name: String!, $api_id: String, $api_hash: String, $phone: String, $code: String, $password: String) { contentNodeTelegramLogin(id: $id, step: $step, secret_name: $secret_name, api_id: $api_id, api_hash: $api_hash, phone: $phone, code: $code, password: $password) { command_id status } }`
 export const CM_TG_LOGIN_RESULT = gql`query CmTgLoginResult($command_id: ID!) { contentTelegramLoginResult(command_id: $command_id) { status result detail } }`
+
+const REPORT_CHANNEL_FIELDS = 'id bot_id bot_username title project_id status minimal locale last_error linked_at expires_at'
+export const CM_REPORT_STATE = gql`query CmReportState { contentReportBots { id name username } contentReportChannels { ${REPORT_CHANNEL_FIELDS} } }`
+export const CM_REPORT_LINK = gql`mutation CmReportLink($bot_id: ID!, $project_id: ID, $minimal: Boolean, $locale: String) { contentReportLink(bot_id: $bot_id, project_id: $project_id, minimal: $minimal, locale: $locale) { code command channel { ${REPORT_CHANNEL_FIELDS} } } }`
+export const CM_REPORT_SAVE = gql`mutation CmReportSave($id: ID!, $input: ContentReportChannelInput!) { contentReportChannelSave(id: $id, input: $input) { ${REPORT_CHANNEL_FIELDS} } }`
+export const CM_REPORT_DELETE = gql`mutation CmReportDelete($id: ID!) { contentReportChannelDelete(id: $id) }`
+export const CM_REPORT_TEST = gql`mutation CmReportTest($id: ID!) { contentReportTest(id: $id) { ${REPORT_CHANNEL_FIELDS} } }`
