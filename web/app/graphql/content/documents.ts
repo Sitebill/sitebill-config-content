@@ -51,7 +51,7 @@ export const CM_AI_ADAPT_ALL = gql`mutation CmAiAdaptAll($publication_id: ID!) {
 export const CM_BATCH = gql`query CmBatch($batch_id: String!) { contentBatch(batch_id: $batch_id) { ${BATCH_FIELDS} } }`
 
 // Приём внешних материалов (docs/roadmap/CONTENT_PIPELINE.md, фаза 1): источники и «Входящие».
-const SOURCE_FIELDS = 'id name channel trust mode active default_project_id expected_interval_min last_item_at key_prefix items_total items_today silent'
+const SOURCE_FIELDS = 'id name channel trust mode active default_project_id expected_interval_min last_item_at key_prefix items_total items_today silent adapter url fetch_interval_min max_items_per_run secret_ref secret_mode paused_reason next_run_at'
 const ITEM_FIELDS = 'id source_id source_name external_id kind title excerpt language url origin_name origin_type collection_method published_at received_at state skip_reason is_test media_count tags forwarded_from'
 export const CM_SOURCES = gql`query CmSources { contentSources { ${SOURCE_FIELDS} } }`
 export const CM_ITEMS = gql`query CmItems($state: String, $source_id: Int, $is_test: Boolean, $search: String, $page: Int, $per_page: Int) { contentItems(state: $state, source_id: $source_id, is_test: $is_test, search: $search, page: $page, per_page: $per_page) { total data { ${ITEM_FIELDS} } } }`
@@ -64,3 +64,21 @@ export const CM_ROTATE_SOURCE_KEY = gql`mutation CmRotateSourceKey($id: ID!) { c
 export const CM_DELETE_SOURCE = gql`mutation CmDeleteSource($id: ID!) { contentDeleteSource(id: $id) }`
 export const CM_ADD_MANUAL_ITEM = gql`mutation CmAddManualItem($input: ContentManualItemInput!) { contentAddManualItem(input: $input) { ${ITEM_FIELDS} } }`
 export const CM_RETRACT_ITEM = gql`mutation CmRetractItem($id: ID!) { contentRetractItem(id: $id) { ${ITEM_FIELDS} } }`
+
+// Узлы сбора, секреты и источники узлового канала (фаза 2).
+const NODE_FIELDS = 'id name status enabled version concurrency adapters capabilities labels { key value } running key_prefix last_heartbeat_at fail_streak cpu_pct mem_mb local_secrets'
+const SECRET_FIELDS = 'id name type last4 version note rotated_at used_by'
+export const CM_NODES = gql`query CmNodes { contentNodes { ${NODE_FIELDS} } contentSecrets { ${SECRET_FIELDS} } contentCollectionSettings { identity { user_agent bot_page } politeness { domain_min_interval_s retries timeout_s robots_ttl_s } } }`
+export const CM_CREATE_NODE = gql`mutation CmCreateNode($input: ContentNodeInput!) { contentCreateNode(input: $input) { code node { ${NODE_FIELDS} } } }`
+export const CM_SAVE_NODE = gql`mutation CmSaveNode($id: ID!, $input: ContentNodeInput!) { contentSaveNode(id: $id, input: $input) { ${NODE_FIELDS} } }`
+export const CM_REGENERATE_NODE_CODE = gql`mutation CmRegenerateNodeCode($id: ID!) { contentRegenerateNodeCode(id: $id) { code node { ${NODE_FIELDS} } } }`
+export const CM_NODE_COMMAND = gql`mutation CmNodeCommand($id: ID!, $type: String!) { contentNodeCommand(id: $id, type: $type) { ${NODE_FIELDS} } }`
+export const CM_REVOKE_NODE = gql`mutation CmRevokeNode($id: ID!) { contentRevokeNode(id: $id) { ${NODE_FIELDS} } }`
+export const CM_DELETE_NODE = gql`mutation CmDeleteNode($id: ID!) { contentDeleteNode(id: $id) }`
+export const CM_SAVE_SECRET = gql`mutation CmSaveSecret($input: ContentSecretInput!) { contentSaveSecret(input: $input) { ${SECRET_FIELDS} } }`
+export const CM_DELETE_SECRET = gql`mutation CmDeleteSecret($id: ID!) { contentDeleteSecret(id: $id) }`
+export const CM_SAVE_COLLECTION_SETTINGS = gql`mutation CmSaveCollectionSettings($input: ContentCollectionSettingsInput!) { contentSaveCollectionSettings(input: $input) { identity { user_agent bot_page } politeness { domain_min_interval_s retries timeout_s robots_ttl_s } } }`
+export const CM_SECRET_NAMES = gql`query CmSecretNames { contentSecrets { id name } }`
+export const CM_SAVE_NODE_SOURCE = gql`mutation CmSaveNodeSource($id: ID, $input: ContentNodeSourceInput!) { contentSaveNodeSource(id: $id, input: $input) { ${SOURCE_FIELDS} } }`
+export const CM_RESUME_SOURCE = gql`mutation CmResumeSource($id: ID!) { contentResumeSource(id: $id) { ${SOURCE_FIELDS} } }`
+export const CM_RUN_SOURCE_NOW = gql`mutation CmRunSourceNow($id: ID!) { contentRunSourceNow(id: $id) { ${SOURCE_FIELDS} } }`

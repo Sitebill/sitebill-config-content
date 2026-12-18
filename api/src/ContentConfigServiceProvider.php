@@ -2,8 +2,11 @@
 
 namespace App\Configs\Content;
 
+use App\Configs\Content\Console\NodesTickCommand;
+use App\Configs\Content\Http\AuthenticateNode;
 use App\Configs\Content\Http\AuthenticateSource;
 use App\Configs\Content\Http\IngestController;
+use App\Configs\Content\Http\NodeController;
 use App\Configs\Content\Support\ContentAccess;
 use App\Configs\Content\Models\Member;
 use App\Configs\Content\Models\Project;
@@ -12,6 +15,7 @@ use App\Mcp\McpToolRegistry;
 use App\Models\Tenant;
 use App\Support\ConfigMemberRoles;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -28,12 +32,15 @@ class ContentConfigServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/content.php', 'content');
+        $this->commands([NodesTickCommand::class]);
     }
 
     public function boot(): void
     {
         $this->registerEntitlements();
         $this->registerIngestRoutes();
+        $this->registerNodeRoutes();
+        $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('content:nodes-tick')->everyMinute()->withoutOverlapping(5));
         $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
 
         // Участник команды без роли admin: фронт покажет ему меню конфигурации (config_role в ответе /user).
@@ -71,6 +78,28 @@ class ContentConfigServiceProvider extends ServiceProvider
             Route::post('items', [IngestController::class, 'store']);
             Route::get('items/{externalId}', [IngestController::class, 'show'])->where('externalId', '.+');
             Route::delete('items/{externalId}', [IngestController::class, 'retract'])->where('externalId', '.+');
+        });
+    }
+
+    /**
+     * REST управляемых узлов сбора (docs/roadmap/CONTENT_NODE_PROTOCOL.md). Подключение (enroll) без ключа, но с лимитом по IP.
+     */
+    private function registerNodeRoutes(): void
+    {
+        RateLimiter::for('content-node', static fn (Request $r) => Limit::perMinute(NodeController::REQUESTS_PER_MINUTE)
+            ->by('content-node:' . sha1((string) ($r->bearerToken() ?: $r->ip()))));
+        RateLimiter::for('content-node-enroll', static fn (Request $r) => Limit::perMinute(10)->by('content-node-enroll:' . $r->ip()));
+
+        Route::prefix('api/v1/content/node')->group(function () {
+            Route::post('enroll', [NodeController::class, 'enroll'])->middleware('throttle:content-node-enroll');
+            Route::middleware(['throttle:content-node', AuthenticateNode::class])->group(function () {
+                Route::post('heartbeat', [NodeController::class, 'heartbeat']);
+                Route::get('config', [NodeController::class, 'config']);
+                Route::post('leases', [NodeController::class, 'leases']);
+                Route::post('runs/{run}/progress', [NodeController::class, 'progress'])->whereNumber('run');
+                Route::post('runs/{run}/complete', [NodeController::class, 'complete'])->whereNumber('run');
+                Route::post('ingest/items', [NodeController::class, 'ingest']);
+            });
         });
     }
 

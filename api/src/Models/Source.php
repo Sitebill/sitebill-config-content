@@ -14,7 +14,7 @@ class Source extends Model
 {
     use BelongsToTenant;
 
-    public const CHANNELS = ['api', 'manual', 'file'];
+    public const CHANNELS = ['api', 'manual', 'file', 'node'];
     public const TRUSTS = ['official', 'media', 'social', 'unknown'];
     public const MODES = ['test', 'live'];
     public const KEY_PREFIX = 'cfk_';
@@ -24,7 +24,10 @@ class Source extends Model
 
     protected $table = 'content_sources';
 
-    protected $fillable = ['name', 'channel', 'trust', 'mode', 'active', 'default_project_id', 'expected_interval_min', 'settings'];
+    protected $fillable = [
+        'name', 'channel', 'trust', 'mode', 'active', 'default_project_id', 'expected_interval_min', 'settings',
+        'adapter', 'url', 'adapter_config', 'fetch_interval_min', 'max_items_per_run', 'node_selector', 'secret_ref', 'secret_mode',
+    ];
 
     protected $hidden = ['key_hash'];
 
@@ -33,6 +36,10 @@ class Source extends Model
         return [
             'active' => 'boolean',
             'settings' => 'array',
+            'adapter_config' => 'array',
+            'node_selector' => 'array',
+            'cursor' => 'array',
+            'next_run_at' => 'datetime',
             'last_item_at' => 'datetime',
             'key_rotated_at' => 'datetime',
         ];

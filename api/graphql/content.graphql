@@ -464,6 +464,19 @@ type ContentSource {
     items_today: Int!
     "The source is live but has delivered nothing for twice the expected interval."
     silent: Boolean!
+    "Collected by a node: rss | sitemap | html | api | telegram"
+    adapter: String
+    url: String
+    fetch_interval_min: Int
+    max_items_per_run: Int
+    "Name of the secret the source needs"
+    secret_ref: String
+    "factory: the secret is stored here and sent with a task. node: it stays on the node."
+    secret_mode: String
+    "Why the source is paused automatically: failures | robots_denied | auth_failed"
+    paused_reason: String
+    next_run_at: String
+    node_selector: [ContentLabel!]
 }
 
 "A source together with its freshly issued key. The key is never returned again."
@@ -589,4 +602,203 @@ extend type Mutation {
     contentRetractItem(id: ID!): ContentItem!
         @guard @can(ability: "content.manage", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\SourceResolver@retractItem")
+}
+
+type ContentLabel {
+    key: String!
+    value: String!
+}
+
+input ContentLabelInput {
+    key: String!
+    value: String!
+}
+
+type ContentNode {
+    id: ID!
+    name: String!
+    "pending | online | degraded | offline | paused | draining | revoked"
+    status: String!
+    enabled: Boolean!
+    version: String
+    concurrency: Int!
+    "What the administrator allowed the node to do"
+    adapters: [String!]!
+    "What the node says it can do"
+    capabilities: [String!]!
+    labels: [ContentLabel!]!
+    "Tasks running now"
+    running: Int!
+    key_prefix: String
+    last_heartbeat_at: String
+    fail_streak: Int!
+    cpu_pct: Int
+    mem_mb: Int
+    "Names of secrets kept on the node itself"
+    local_secrets: [String!]!
+}
+
+"A node with the one-time code for connecting it. The code is shown once and lives 30 minutes."
+type ContentNodeWithCode {
+    node: ContentNode!
+    code: String!
+}
+
+input ContentNodeInput {
+    name: String
+    enabled: Boolean
+    concurrency: Int
+    "null = all adapters"
+    adapters: [String!]
+    labels: [ContentLabelInput!]
+}
+
+"A secret of a source. The value is never returned: only the last 4 characters."
+type ContentSecret {
+    id: ID!
+    name: String!
+    "token | password | api_key | session"
+    type: String!
+    last4: String
+    version: Int!
+    note: String
+    rotated_at: String
+    used_by: [String!]!
+}
+
+input ContentSecretInput {
+    name: String!
+    type: String
+    "Empty on an existing secret keeps the old value."
+    value: String
+    note: String
+}
+
+type ContentCollectionSettings {
+    identity: ContentCollectorIdentity!
+    politeness: ContentPoliteness!
+}
+
+type ContentCollectorIdentity {
+    user_agent: String
+    bot_page: String
+}
+
+type ContentPoliteness {
+    domain_min_interval_s: Int!
+    retries: Int!
+    timeout_s: Int!
+    robots_ttl_s: Int!
+}
+
+input ContentCollectionSettingsInput {
+    user_agent: String
+    bot_page: String
+    domain_min_interval_s: Int
+    retries: Int
+    timeout_s: Int
+    robots_ttl_s: Int
+}
+
+input ContentNodeSourceInput {
+    name: String
+    adapter: String
+    url: String
+    trust: String
+    active: Boolean
+    fetch_interval_min: Int
+    max_items_per_run: Int
+    secret_ref: String
+    secret_mode: String
+    node_selector: [ContentLabelInput!]
+}
+
+type ContentSourceRun {
+    id: ID!
+    source_id: Int!
+    source_name: String!
+    node_name: String
+    "queued | leased | running | done | partial | failed | denied | lost | cancelled"
+    status: String!
+    scheduled_at: String
+    finished_at: String
+    fetched: Int!
+    accepted: Int!
+    error_code: String
+    manual: Boolean!
+}
+
+extend type Query {
+    contentNodes: [ContentNode!]!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@nodes")
+
+    contentSecrets: [ContentSecret!]!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@secrets")
+
+    contentCollectionSettings: ContentCollectionSettings!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@collectionSettings")
+
+    contentSourceRuns(source_id: Int node_id: Int limit: Int = 30): [ContentSourceRun!]!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@runs")
+}
+
+extend type Mutation {
+    contentCreateNode(input: ContentNodeInput!): ContentNodeWithCode!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@createNode")
+
+    contentSaveNode(id: ID! input: ContentNodeInput!): ContentNode!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@saveNode")
+
+    "A new one-time code, while the node is not connected yet."
+    contentRegenerateNodeCode(id: ID!): ContentNodeWithCode!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@regenerateNodeCode")
+
+    "pause | resume | drain | reload_config | shutdown"
+    contentNodeCommand(id: ID! type: String!): ContentNode!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@nodeCommand")
+
+    "Cuts the node off: its key stops working and its tasks go back to the queue."
+    contentRevokeNode(id: ID!): ContentNode!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@revokeNode")
+
+    contentDeleteNode(id: ID!): Boolean!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@deleteNode")
+
+    "Creates a secret or replaces its value."
+    contentSaveSecret(input: ContentSecretInput!): ContentSecret!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@saveSecret")
+
+    contentDeleteSecret(id: ID!): Boolean!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@deleteSecret")
+
+    contentSaveCollectionSettings(input: ContentCollectionSettingsInput!): ContentCollectionSettings!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@saveCollectionSettings")
+
+    "Creates (no id) or edits a source collected by nodes."
+    contentSaveNodeSource(id: ID input: ContentNodeSourceInput!): ContentSource!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@saveNodeSource")
+
+    "Removes the automatic pause of a source."
+    contentResumeSource(id: ID!): ContentSource!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@resumeSource")
+
+    "Queues a collection run outside the schedule."
+    contentRunSourceNow(id: ID!): ContentSource!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@runSourceNow")
 }

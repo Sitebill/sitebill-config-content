@@ -35,6 +35,7 @@ export const contentConfigModule: ConfigModuleDefinition = {
   adminMenuItems: ({ t }) => [
     { label: t('content.nav_dashboard'), icon: 'i-lucide-layout-dashboard', to: '/admin' },
     ...intakeItems(t),
+    { label: t('content.nav_nodes'), icon: 'i-lucide-server-cog', to: '/admin/content/nodes' },
     { label: t('content.nav_plan'), icon: 'i-lucide-list-checks', to: '/admin/content/plan' },
     { label: t('content.nav_calendar'), icon: 'i-lucide-calendar-days', to: '/admin/content/calendar' },
     { label: t('content.nav_library'), icon: 'i-lucide-library', to: '/admin/content/library' },

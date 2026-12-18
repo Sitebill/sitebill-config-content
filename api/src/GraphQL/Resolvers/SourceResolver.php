@@ -227,6 +227,15 @@ final class SourceResolver
             'items_total' => $total,
             'items_today' => $today,
             'silent' => $this->silent($s),
+            'adapter' => $s->adapter,
+            'url' => $s->url,
+            'fetch_interval_min' => $s->fetch_interval_min,
+            'max_items_per_run' => $s->max_items_per_run,
+            'secret_ref' => $s->secret_ref,
+            'secret_mode' => $s->secret_mode,
+            'paused_reason' => $s->paused_reason,
+            'next_run_at' => $s->next_run_at?->toDateTimeString(),
+            'node_selector' => collect($s->node_selector ?? [])->map(fn ($v, $k) => ['key' => (string) $k, 'value' => (string) $v])->values()->all(),
         ];
     }
 
