@@ -89,7 +89,7 @@ def test_enroll_saves_the_key_once_and_reuses_it(tmp_path):
 def test_a_wrong_code_does_not_connect(tmp_path):
     a = make_agent(tmp_path, FakeFactory([]), {})
     a.s.enroll_code = "WRONG-CODE"
-    with pytest.raises(PermissionError):
+    with pytest.raises(SystemExit):
         a.connect()
     assert not (tmp_path / "node.json").exists()
 
