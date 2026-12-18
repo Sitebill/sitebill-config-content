@@ -918,6 +918,13 @@
     "dest_auto": "Allow autopublish",
     "dest_auto_hint": "The system sends articles here on its own in the published mode (only when the policy is in limited or auto mode).",
     "story_draft_ready": "Draft is ready",
-    "story_draft_open": "Open the draft"
+    "story_draft_open": "Open the draft",
+    "tg_help_title": "How to get the sign-in data",
+    "tg_help_1": "Create a separate Telegram account for collection (not a personal one) and join the channels you need with it manually.",
+    "tg_help_2": "Open",
+    "tg_help_2b": "and sign in with that account by phone number: Telegram sends a code to the app.",
+    "tg_help_3": "Click \"API development tools\" and create an application (any title and short name, platform Other). Copy api_id and api_hash from there.",
+    "tg_help_4": "Enter them here with the account phone number (with country code) and click \"Get code\".",
+    "tg_help_5": "The code arrives in Telegram on that account: enter it at the next step, plus the cloud password if two-step verification is on."
   }
 }

@@ -918,6 +918,13 @@
     "dest_auto": "Dozvoli automatsko objavljivanje",
     "dest_auto_hint": "Sistem ovde sam šalje članke u režimu „objavljena” (samo kad je politika u režimu limited ili auto).",
     "story_draft_ready": "Nacrt je spreman",
-    "story_draft_open": "Otvori nacrt"
+    "story_draft_open": "Otvori nacrt",
+    "tg_help_title": "Kako dobiti podatke za prijavu",
+    "tg_help_1": "Napravite poseban Telegram nalog za prikupljanje (ne lični) i ručno se njime pridružite potrebnim kanalima.",
+    "tg_help_2": "Otvorite",
+    "tg_help_2b": "i prijavite se tim nalogom brojem telefona: Telegram šalje kod u aplikaciju.",
+    "tg_help_3": "Kliknite „API development tools” i napravite aplikaciju (bilo koji naziv i kratko ime, platforma Other). Odatle kopirajte api_id i api_hash.",
+    "tg_help_4": "Unesite ih ovde sa brojem telefona naloga (sa pozivnim brojem) i kliknite „Pošalji kod”.",
+    "tg_help_5": "Kod stiže u Telegram na taj nalog: unesite ga u sledećem koraku, a ako je uključena dvostepena provera, i lozinku."
   }
 }

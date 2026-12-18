@@ -70,6 +70,16 @@ async function send(kind: 'start' | 'code' | 'password') {
 
     <form v-else-if="step === 'start'" class="space-y-3" @submit.prevent="send('start')">
       <p class="text-sm text-muted">{{ t('content.tg_start_intro') }}</p>
+      <details class="rounded-lg border border-default bg-elevated/40 p-3 text-sm">
+        <summary class="cursor-pointer font-medium">{{ t('content.tg_help_title') }}</summary>
+        <ol class="mt-2 list-decimal space-y-1.5 pl-5 text-muted">
+          <li>{{ t('content.tg_help_1') }}</li>
+          <li>{{ t('content.tg_help_2') }} <a href="https://my.telegram.org" target="_blank" rel="noopener" class="text-primary underline">my.telegram.org</a> {{ t('content.tg_help_2b') }}</li>
+          <li>{{ t('content.tg_help_3') }}</li>
+          <li>{{ t('content.tg_help_4') }}</li>
+          <li>{{ t('content.tg_help_5') }}</li>
+        </ol>
+      </details>
       <UFormField :label="t('content.tg_node')"><select v-model="f.node" :class="CM_FIELD"><option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</option></select></UFormField>
       <UFormField :label="t('content.tg_secret_name')" :hint="t('content.tg_secret_hint')"><UInput v-model="f.name" class="w-full" maxlength="120" /></UFormField>
       <div class="grid gap-3 sm:grid-cols-2">
