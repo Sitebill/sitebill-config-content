@@ -324,6 +324,7 @@ async function acceptProposal() {
         </div>
       </section>
 
+      <ConfigsContentDeliveryPanel v-if="cur" :publication-id="cur.id" :status="cur.status" :project-id="cur.project_id" />
       <ConfigsContentDiscussion v-if="cur" :publication-id="cur.id" :status="cur.status" @decided="onDecided" />
 
       <section v-if="versions.length" class="mt-6">

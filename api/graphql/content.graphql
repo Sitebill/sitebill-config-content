@@ -341,7 +341,92 @@ type ContentPublishDecision {
     created_at: String
 }
 
+"Delivery destination: site_news (the site blog) or a universal webhook. Header values are never returned, only their names."
+type ContentDestination {
+    id: ID!
+    project_id: ID
+    name: String!
+    type: String!
+    mode: String!
+    allow_auto_publish: Boolean!
+    active: Boolean!
+    url: String
+    method: String
+    body: String
+    body_format: String
+    ref_path: String
+    retract_url: String
+    retract_method: String
+    retract_body: String
+    locale: String
+    category: String
+    ai_label_text: String
+    header_names: [String!]!
+}
+
+input ContentHeaderInput {
+    name: String!
+    value: String!
+}
+
+input ContentDestinationInput {
+    type: String
+    project_id: ID
+    name: String
+    mode: String
+    allow_auto_publish: Boolean
+    active: Boolean
+    url: String
+    method: String
+    body: String
+    body_format: String
+    ref_path: String
+    retract_url: String
+    retract_method: String
+    retract_body: String
+    locale: String
+    category: String
+    ai_label_text: String
+    "Replaces all headers when given; omitted keeps the stored ones."
+    headers: [ContentHeaderInput!]
+}
+
+"pending | sent | failed | retracted | retract_failed"
+type ContentDelivery {
+    id: ID!
+    destination_id: ID!
+    destination_name: String!
+    mode: String!
+    status: String!
+    external_ref: String
+    error: String
+    attempts: Int!
+    sent_at: String
+    published_at: String
+    retracted_at: String
+    retract_reason: String
+}
+
+type ContentDeliveryPreview {
+    url: String
+    method: String
+    body: String!
+}
+
 extend type Query {
+    contentDestinations: [ContentDestination!]!
+        @guard @can(ability: "content.approve", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@destinations")
+
+    contentDeliveries(publication_id: ID!): [ContentDelivery!]!
+        @guard @can(ability: "content.read", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@deliveries")
+
+    "What would be sent to a destination for this publication; nothing is sent."
+    contentDeliveryPreview(publication_id: ID! destination_id: ID! mode: String): ContentDeliveryPreview!
+        @guard @can(ability: "content.approve", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@preview")
+
     contentPolicy(project_id: ID): ContentPolicy!
         @guard @can(ability: "content.manage", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@policy")
@@ -455,6 +540,24 @@ input ContentAiInput {
 }
 
 extend type Mutation {
+    contentSaveDestination(id: ID input: ContentDestinationInput!): ContentDestination!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@save")
+
+    "A destination that already has deliveries is switched off instead of deleted (returns false)."
+    contentDeleteDestination(id: ID!): Boolean!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@delete")
+
+    "Queues a delivery. mode: draft (hidden at the receiver) or published; published needs an approved publication. Repeating it does not duplicate."
+    contentDeliver(publication_id: ID! destination_id: ID! mode: String): ContentDelivery!
+        @guard @can(ability: "content.approve", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@deliver")
+
+    contentRetractDelivery(id: ID!): ContentDelivery!
+        @guard @can(ability: "content.approve", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\DeliveryResolver@retract")
+
     "Saves a new policy version. config is a JSON object of changed parameters (null resets a project override). The owner changes anything; an editor can only tighten."
     contentPolicySave(project_id: ID config: String! reason: String @rules(apply: ["nullable", "max:200"])): ContentPolicy!
         @guard @can(ability: "content.manage", model: "Tenant")

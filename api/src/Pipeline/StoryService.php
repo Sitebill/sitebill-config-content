@@ -120,6 +120,8 @@ final class StoryService
                 $this->setStatus($story, 'dismissed', 'retracted');
             } elseif ($story->status !== 'inbox') {
                 $story->forceFill(['has_updates' => true])->save();
+                // Опубликованное на основе отозванного материала снимается сразу, критическое событие уходит в отчёты.
+                app(\App\Configs\Content\Delivery\DeliveryService::class)->retractForStory($story);
             }
         }
     }

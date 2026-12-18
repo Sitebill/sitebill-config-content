@@ -120,3 +120,13 @@ export const CM_POLICY = gql`query CmPolicy($p: ID) { contentPolicy(project_id: 
 export const CM_POLICY_SAVE = gql`mutation CmPolicySave($p: ID, $config: String!, $reason: String) { contentPolicySave(project_id: $p, config: $config, reason: $reason) { ${POLICY_FIELDS} } }`
 export const CM_POLICY_RESTORE = gql`mutation CmPolicyRestore($p: ID, $version: Int!) { contentPolicyRestore(project_id: $p, version: $version) { ${POLICY_FIELDS} } }`
 export const CM_DECISIONS = gql`query CmDecisions($p: ID) { contentPublishDecisions(project_id: $p, limit: 100) { id publication_id title mode decision verdict reasons policy_version attempts human_action created_at } }`
+
+const DEST_FIELDS = 'id project_id name type mode allow_auto_publish active url method body body_format ref_path retract_url retract_method retract_body locale category ai_label_text header_names'
+const DELIVERY_FIELDS = 'id destination_id destination_name mode status external_ref error attempts sent_at published_at retracted_at retract_reason'
+export const CM_DESTINATIONS = gql`query CmDestinations { contentDestinations { ${DEST_FIELDS} } }`
+export const CM_SAVE_DESTINATION = gql`mutation CmSaveDestination($id: ID, $input: ContentDestinationInput!) { contentSaveDestination(id: $id, input: $input) { ${DEST_FIELDS} } }`
+export const CM_DELETE_DESTINATION = gql`mutation CmDeleteDestination($id: ID!) { contentDeleteDestination(id: $id) }`
+export const CM_DELIVERIES = gql`query CmDeliveries($publication_id: ID!) { contentDeliveries(publication_id: $publication_id) { ${DELIVERY_FIELDS} } contentDestinations { id name type mode active project_id } }`
+export const CM_DELIVER = gql`mutation CmDeliver($publication_id: ID!, $destination_id: ID!, $mode: String) { contentDeliver(publication_id: $publication_id, destination_id: $destination_id, mode: $mode) { ${DELIVERY_FIELDS} } }`
+export const CM_RETRACT_DELIVERY = gql`mutation CmRetractDelivery($id: ID!) { contentRetractDelivery(id: $id) { ${DELIVERY_FIELDS} } }`
+export const CM_DELIVERY_PREVIEW = gql`query CmDeliveryPreview($publication_id: ID!, $destination_id: ID!, $mode: String) { contentDeliveryPreview(publication_id: $publication_id, destination_id: $destination_id, mode: $mode) { url method body } }`

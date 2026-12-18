@@ -14,6 +14,7 @@ function intakeItems(t: NavT): ConfigNavItem[] {
     { label: t('content.nav_inbox'), icon: 'i-lucide-inbox', to: '/admin/content/inbox' },
     { label: t('content.nav_sources'), icon: 'i-lucide-rss', to: '/admin/content/sources' },
     { label: t('content.nav_rules'), icon: 'i-lucide-sliders-horizontal', to: '/admin/content/rules' },
+    { label: t('content.nav_destinations'), icon: 'i-lucide-send', to: '/admin/content/destinations' },
     { label: t('content.nav_autopublish'), icon: 'i-lucide-bot', to: '/admin/content/autopublish' },
   ]
 }
