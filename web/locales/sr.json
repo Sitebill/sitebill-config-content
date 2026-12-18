@@ -533,7 +533,7 @@
     "node_regen": "Novi kod",
     "node_code_title": "Kod za povezivanje",
     "node_code_hint": "Kod se prikazuje jednom i važi 30 minuta. Unesite ga u kontejneru čvora.",
-    "node_code_docker": "Pokrenite kontejner na serveru, uz adresu fabrike i kod:",
+    "node_code_docker": "Pokrenite kontejner na serveru, uz adresu fabrike i kod. Sliku napravite iz foldera node u repozitorijumu konfiguracije: docker build -t content-node node",
     "node_status_pending": "Čeka povezivanje",
     "node_status_online": "Radi",
     "node_status_degraded": "Ima smetnji",

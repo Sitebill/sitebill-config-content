@@ -9,7 +9,7 @@ const config = useRuntimeConfig()
 
 // Узел звонит на хост API, а не витрины, как и поставщики.
 const base = computed(() => String(config.public.apiBase || (import.meta.client ? window.location.origin : '')).replace(/\/$/, ''))
-const run = computed(() => `docker run -d --restart unless-stopped --name content-node \\\n  -e FACTORY_URL="${base.value}" \\\n  -e ENROLL_CODE="<CODE>" \\\n  -v content-node-data:/data \\\n  sitebill/content-node:latest`)
+const run = computed(() => `docker run -d --restart unless-stopped --name content-node \\\n  -e FACTORY_URL="${base.value}" \\\n  -e ENROLL_CODE="<CODE>" \\\n  -v content-node-data:/data \\\n  content-node`)
 
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); toast.add({ title: t('content.copied'), color: 'success' }) } catch { toast.add({ title: t('content.error'), color: 'error' }) }

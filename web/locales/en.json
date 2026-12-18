@@ -533,7 +533,7 @@
     "node_regen": "New code",
     "node_code_title": "Connection code",
     "node_code_hint": "The code is shown once and is valid for 30 minutes. Enter it in the node container.",
-    "node_code_docker": "Start the container on your server, using the factory address and the code:",
+    "node_code_docker": "Start the container on your server, using the factory address and the code. Build the image from the node folder of the configuration repository: docker build -t content-node node",
     "node_status_pending": "Waiting to connect",
     "node_status_online": "Online",
     "node_status_degraded": "Degraded",
