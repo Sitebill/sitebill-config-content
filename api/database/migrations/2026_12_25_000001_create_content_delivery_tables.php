@@ -42,7 +42,7 @@ return new class extends Migration
             $table->timestamps();
 
             // Повтор не создаёт дубль: одна публикация — одна доставка в назначение.
-            $table->unique(['tenant_id', 'publication_id', 'destination_id']);
+            $table->unique(['tenant_id', 'publication_id', 'destination_id'], 'cd_pub_dest_unique');
         });
     }
 

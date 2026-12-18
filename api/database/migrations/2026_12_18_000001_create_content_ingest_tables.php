@@ -109,7 +109,7 @@ return new class extends Migration
             $table->timestamp('created_at')->useCurrent();
 
             $table->index(['tenant_id', 'created_at']);
-            $table->index(['tenant_id', 'project_id', 'level', 'created_at']);
+            $table->index(['tenant_id', 'project_id', 'level', 'created_at'], 'cpe_tenant_project_level_idx');
             $table->index(['tenant_id', 'subject_type', 'subject_id']);
         });
     }

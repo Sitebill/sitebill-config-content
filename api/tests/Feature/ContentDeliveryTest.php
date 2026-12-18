@@ -156,6 +156,16 @@ test('the site news destination writes a hidden or published blog post and updat
     expect(ReviewEvent::query()->where('action', 'unpublished')->count())->toBe(1);
 });
 
+test('the site news destination works with no locale set and falls back to ru', function () {
+    dvBoot();
+    $admin = createAdminUser();
+    $dest = (int) contentAs($this, $admin, DV_SAVE, ['i' => ['type' => 'site_news', 'name' => 'Новости без языка']])->json('data.contentSaveDestination.id');
+    $pub = dvPub('ready');
+
+    contentAs($this, $admin, DV_DELIVER, ['p' => $pub->id, 'd' => $dest, 'm' => 'published'])->assertGraphQLErrorFree();
+    expect(BlogPost::query()->firstOrFail()->translations()->where('locale', 'ru')->exists())->toBeTrue();
+});
+
 test('retracting a webhook calls the retract address; without one the retract is reported as failed', function () {
     dvBoot();
     $admin = createAdminUser();

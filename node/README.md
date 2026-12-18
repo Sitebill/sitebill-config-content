@@ -19,6 +19,8 @@ docker run -d --restart unless-stopped --name content-node \
   content-node
 ```
 
+Фабрика на той же машине (локальная разработка): добавьте `--add-host host.docker.internal:host-gateway` и укажите `FACTORY_URL="http://host.docker.internal:8001"`; API для контейнера удобно поднять командой `php artisan serve --host=0.0.0.0 --port=8001` (клиент узла проверяет TLS, самоподписанный сертификат ему не подойдёт).
+
 Код меняется на постоянный ключ, который сохраняется в томе `/data` (файл `node.json`, права 0600). После этого
 `ENROLL_CODE` не нужен. Образ собирается из этой папки: `docker build -t content-node .`
 

@@ -140,7 +140,8 @@ final class DeliveryService
 
     private function sendSite(Delivery $delivery, Destination $dest, array $vars): string
     {
-        $locale = in_array($dest->config['locale'] ?? 'ru', ['ru', 'en', 'sr', 'tg'], true) ? $dest->config['locale'] : 'ru';
+        $locale = (string) ($dest->config['locale'] ?? 'ru');
+        $locale = in_array($locale, ['ru', 'en', 'sr', 'tg'], true) ? $locale : 'ru';
         $published = $delivery->mode === 'published';
 
         return DB::transaction(function () use ($delivery, $dest, $vars, $locale, $published) {

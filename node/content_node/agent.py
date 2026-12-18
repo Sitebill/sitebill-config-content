@@ -32,6 +32,7 @@ class Agent:
         self.draining = False
         self.config: dict = {}
         self.fetcher: Fetcher | None = None
+        self._retired: list[Fetcher] = []   # прежние сборщики: их нельзя закрывать, пока идут задания с ними
         self.factory: Factory | None = None
         self.running = 0
         self.counters = {"done": 0, "failed": 0}
@@ -103,7 +104,8 @@ class Agent:
         self.fetcher = Fetcher(ident, self.config.get("politeness") or {}, allow_private=self.s.allow_private_hosts,
                                transport=self.fetch_transport, resolver=self.resolver)
         if old:
-            old.close()
+            # Задания, начатые со старым сборщиком, ещё используют его соединение: закроем, когда узел освободится.
+            self._retired.append(old)
         self._config_stale = False
 
     def _apply(self, commands: list[dict]) -> None:
@@ -217,6 +219,10 @@ class Agent:
         """Один проход основного цикла. Возвращает, сколько секунд ждать до следующего."""
         if self._config_stale or self.fetcher is None:
             self.refresh_config(force=self._config_stale and self.fetcher is not None)
+        if self._retired and not self.running:
+            for f in self._retired:
+                f.close()
+            self._retired.clear()
         node = self.config.get("node") or {}
         ident = self.config.get("identity") or {}
         free = max(0, self._concurrency() - self.running)
