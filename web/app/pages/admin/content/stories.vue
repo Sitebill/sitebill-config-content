@@ -77,11 +77,24 @@ function schedulePoll(id: string, tries = 0) {
       const was = opened.value.ai_task
       if (s.ai_task && tries < 100) { opened.value.ai_task = s.ai_task; schedulePoll(id, tries + 1); return }
       show(s)
+      if (!s.ai_error && was === 'draft') await openDraft(s)
       if (s.ai_error) toast.add({ title: s.ai_error, color: 'error' })
       else if (was === 'draft') toast.add({ title: t('content.story_draft_done'), color: 'success' })
       await load()
     } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
   }, 2500)
+}
+
+// После черновика не заставляем искать статью в плане: обновляем рабочее место и открываем карточку статьи тут же.
+const openPub = (p: any) => cmOpenPubHandler.value?.(p)
+async function openDraft(s: Story) {
+  await ws.reload()
+  const p = ws.pubs.value.find(x => String(x.id) === String(s.publication_id))
+  if (p && openPub) openPub(p)
+}
+function reopenDraft() {
+  const p = ws.pubs.value.find(x => String(x.id) === String(opened.value?.publication_id))
+  if (p && openPub) openPub(p)
 }
 
 async function ai(step: 'score' | 'facts' | 'draft') {
@@ -266,7 +279,12 @@ const statusColor = (s: string) => ({ inbox: 'info', selected: 'success', snooze
                   <UIcon :name="c.ok ? 'i-lucide-check' : 'i-lucide-triangle-alert'" class="mt-0.5 shrink-0" />
                   <span>{{ t('content.check_' + c.code + (c.ok ? '_ok' : '_fail')) }}<template v-if="c.detail">: {{ c.detail }}</template></span>
                 </p>
-                <NuxtLink v-if="opened.publication_id" class="text-sm text-primary underline" to="/admin/content/plan">{{ t('content.story_open_plan') }}</NuxtLink>
+                <div v-if="opened.publication_id" class="flex flex-wrap items-center gap-2 rounded-lg border border-success/40 bg-success/5 p-3">
+                  <UIcon name="i-lucide-circle-check" class="text-success" />
+                  <span class="text-sm font-medium">{{ t('content.story_draft_ready') }}</span>
+                  <UButton size="xs" icon="i-lucide-pen-line" :label="t('content.story_draft_open')" @click="reopenDraft" />
+                  <NuxtLink class="text-sm text-primary underline" :to="'/admin/content/plan?pub=' + opened.publication_id">{{ t('content.story_open_plan') }}</NuxtLink>
+                </div>
               </div>
             </div>
 

@@ -14,9 +14,18 @@ function openPub(pub: CmPublication | null, defaults: Record<string, any> = {}) 
   modal.value = { pub, defaults, key: String(Date.now()) + Math.random() }
 }
 provide('cmOpenPub', openPub)
+onMounted(() => { cmOpenPubHandler.value = openPub })
+onBeforeUnmount(() => { if (cmOpenPubHandler.value === openPub) cmOpenPubHandler.value = null })
 
 useSeoMeta({ title: () => t(props.titleKey) })
-onMounted(() => ws.reload())
+const route = useRoute()
+// Ссылка вида ?pub=ID (из «Сюжетов») открывает карточку статьи сразу.
+onMounted(async () => {
+  await ws.reload()
+  const id = route.query.pub
+  const p = id ? ws.pubs.value.find(x => String(x.id) === String(id)) : null
+  if (p) openPub(p)
+})
 
 // Страницы без «Все проекты» (ассистент) всегда работают с конкретным проектом.
 watchEffect(() => {

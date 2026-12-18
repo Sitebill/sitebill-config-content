@@ -12,6 +12,9 @@ export const CM_SPHERE_COLOR: Record<string, string> = { work: '#0d9488', art: '
 export const CM_EVENT_KINDS = ['birthday', 'holiday', 'doctor', 'other'] as const
 export const CM_EVENT_ICON: Record<string, string> = { birthday: '🎂', holiday: '🎉', doctor: '🩺', other: '📌' }
 export const CM_PLACED_FILTERS = ['placed', 'not_placed'] as const
+/** Открывает карточку публикации из страниц, которые сами стоят над каркасом Frame (inject им недоступен). Ставит Frame. */
+export const cmOpenPubHandler = shallowRef<((p: CmPublication | null) => void) | null>(null)
+
 export const CM_SORTS = ['new', 'old', 'date', 'title'] as const
 export const CM_KINDS = ['post', 'article', 'news', 'case', 'video', 'announcement'] as const
 export const CM_PRIORITIES = ['low', 'normal', 'high'] as const

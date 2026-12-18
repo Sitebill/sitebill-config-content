@@ -916,6 +916,8 @@
     "rev_reason_style": "Style",
     "rev_reason_other": "Other",
     "dest_auto": "Allow autopublish",
-    "dest_auto_hint": "The system sends articles here on its own in the published mode (only when the policy is in limited or auto mode)."
+    "dest_auto_hint": "The system sends articles here on its own in the published mode (only when the policy is in limited or auto mode).",
+    "story_draft_ready": "Draft is ready",
+    "story_draft_open": "Open the draft"
   }
 }

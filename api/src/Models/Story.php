@@ -15,6 +15,9 @@ class Story extends Model
 
     public const STATUSES = ['inbox', 'selected', 'drafting', 'review', 'published', 'dismissed', 'snoozed'];
     /** Сюжеты, к которым ещё можно приклеивать новые материалы. */
+    /** Вкладка «В работе»: взято, пишется черновик или он уже на согласовании — сюжет не должен пропадать из списка после черновика. */
+    public const TAKEN = ['selected', 'drafting', 'review'];
+
     public const OPEN = ['inbox', 'selected', 'drafting', 'review', 'snoozed'];
     public const DISMISS_REASONS = ['off_topic', 'advert', 'already_written', 'bad_source', 'retracted', 'other'];
 

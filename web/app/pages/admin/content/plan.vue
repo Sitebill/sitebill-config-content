@@ -8,7 +8,7 @@ definePageMeta({ layout: 'admin', middleware: ['auth'] })
 const { t, locale } = useI18n()
 const ws = useContentWorkspace()
 
-const filter = useState('cm-plan-filter', () => ({ q: '', status: '', sphere: '', placed: '', platform: '', sort: 'date' }))
+const filter = useState('cm-plan-filter', () => ({ q: '', status: '', sphere: '', placed: '', platform: '', sort: 'new' }))
 const mode = useState<'table' | 'board'>('cm-plan-mode', () => 'table')
 onMounted(() => { try { mode.value = (localStorage.getItem('cm.view') as any) || mode.value } catch { /* ignore */ } })
 watch(mode, (v) => { try { localStorage.setItem('cm.view', v) } catch { /* ignore */ } })

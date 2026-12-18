@@ -916,6 +916,8 @@
     "rev_reason_style": "Stil",
     "rev_reason_other": "Drugo",
     "dest_auto": "Dozvoli automatsko objavljivanje",
-    "dest_auto_hint": "Sistem ovde sam šalje članke u režimu „objavljena” (samo kad je politika u režimu limited ili auto)."
+    "dest_auto_hint": "Sistem ovde sam šalje članke u režimu „objavljena” (samo kad je politika u režimu limited ili auto).",
+    "story_draft_ready": "Nacrt je spreman",
+    "story_draft_open": "Otvori nacrt"
   }
 }

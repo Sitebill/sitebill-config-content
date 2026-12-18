@@ -33,7 +33,7 @@ final class StoryResolver
         $perPage = max(1, min(100, (int) ($args['per_page'] ?? 30)));
         $page = max(1, (int) ($args['page'] ?? 1));
         $q = Story::query()
-            ->when(! empty($args['status']), fn ($w) => $w->where('status', $args['status']), fn ($w) => $w->whereNotIn('status', ['dismissed', 'snoozed']))
+            ->when(! empty($args['status']), fn ($w) => $args['status'] === 'selected' ? $w->whereIn('status', Story::TAKEN) : $w->where('status', $args['status']), fn ($w) => $w->whereNotIn('status', ['dismissed', 'snoozed']))
             ->when(! empty($args['project_id']), fn ($w) => $w->where('project_id', $args['project_id']))
             ->when(! empty($args['updated_only']), fn ($w) => $w->where('has_updates', true))
             ->when(! empty($args['search']), function ($w) use ($args) {
@@ -59,7 +59,7 @@ final class StoryResolver
         $by = Story::query()->selectRaw('status, count(*) c')->groupBy('status')->pluck('c', 'status');
 
         return [
-            'inbox' => (int) ($by['inbox'] ?? 0), 'selected' => (int) ($by['selected'] ?? 0), 'snoozed' => (int) ($by['snoozed'] ?? 0), 'dismissed' => (int) ($by['dismissed'] ?? 0),
+            'inbox' => (int) ($by['inbox'] ?? 0), 'selected' => (int) collect(Story::TAKEN)->sum(fn ($s) => $by[$s] ?? 0), 'snoozed' => (int) ($by['snoozed'] ?? 0), 'dismissed' => (int) ($by['dismissed'] ?? 0),
             'updated' => Story::query()->where('has_updates', true)->whereNotIn('status', ['dismissed'])->count(),
             'unrouted' => Item::query()->where('state', 'unrouted')->where('is_test', false)->count(),
             'skipped' => Item::query()->where('state', 'skipped')->where('is_test', false)->count(),
