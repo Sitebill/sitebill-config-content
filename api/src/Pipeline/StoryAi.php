@@ -5,6 +5,7 @@ namespace App\Configs\Content\Pipeline;
 use App\Ai\AiException;
 use App\Ai\AiGateway;
 use App\Configs\Content\Ingest\PipelineEvents;
+use App\Configs\Content\Jobs\RunStoryAiJob;
 use App\Configs\Content\Models\Item;
 use App\Configs\Content\Models\Project;
 use App\Configs\Content\Models\Publication;
@@ -28,6 +29,34 @@ final class StoryAi
     private const MAX_MATERIALS = 6;
 
     public function __construct(private readonly AiGateway $gateway) {}
+
+    public const STEPS = ['score', 'facts', 'draft'];
+
+    /** Метка «выполняется» считается устаревшей через столько минут (задачу могли убить): дальше кнопки снова доступны. */
+    public const STALE_MIN = 10;
+
+    /** Запускает шаг в фоне. Возвращает false, если автозапуск не нужен (нет подключённой модели). */
+    public function start(Story $story, string $step, string $locale = 'ru', ?User $user = null, bool $auto = false): bool
+    {
+        if (! in_array($step, self::STEPS, true)) {
+            throw ValidationException::withMessages(['step' => 'Allowed values: score, facts, draft.']);
+        }
+        if ($auto && ! $this->gateway->resolve(app('currentTenant'))) {
+            return false;
+        }
+        if (self::running($story)) {
+            throw ValidationException::withMessages(['story' => 'A step is already running for this story.']);
+        }
+        $story->forceFill(['ai_task' => $step, 'ai_started_at' => now(), 'ai_error' => null])->save();
+        RunStoryAiJob::dispatch((int) $story->tenant_id, $story->id, $step, $locale, $user?->id, $auto)->onQueue(config('content.pipeline.ai_queue', 'default'))->afterCommit();
+
+        return true;
+    }
+
+    public static function running(Story $story): bool
+    {
+        return $story->ai_task !== null && $story->ai_started_at !== null && $story->ai_started_at->gt(now()->subMinutes(self::STALE_MIN));
+    }
 
     /** Шаг 6. Оценка 0–100 с причиной; заодно рубрика и город. */
     public function score(Story $story, ?User $user = null): Story

@@ -24,7 +24,7 @@ class Story extends Model
 
     protected function casts(): array
     {
-        return ['has_updates' => 'boolean', 'checks' => 'array', 'scored_at' => 'datetime', 'facts_at' => 'datetime', 'first_seen_at' => 'datetime', 'last_item_at' => 'datetime', 'snoozed_until' => 'datetime'];
+        return ['has_updates' => 'boolean', 'checks' => 'array', 'scored_at' => 'datetime', 'ai_started_at' => 'datetime', 'facts_at' => 'datetime', 'first_seen_at' => 'datetime', 'last_item_at' => 'datetime', 'snoozed_until' => 'datetime'];
     }
 
     public function items()

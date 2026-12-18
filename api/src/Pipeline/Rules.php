@@ -22,6 +22,8 @@ final class Rules
         // проект: маршрутизация
         'include_words' => [],
         'exclude_words' => [],
+        // Оценивать новые сюжеты проекта автоматически (расходует токены своей модели)
+        'auto_score' => false,
     ];
 
     /** Реклама по маркерам, которые закон требует ставить (маркировка) и по очевидным «на правах рекламы». */
@@ -80,6 +82,9 @@ final class Rules
         }
         if (array_key_exists('ad_filter', $in)) {
             $out['ad_filter'] = (bool) $in['ad_filter'];
+        }
+        if (array_key_exists('auto_score', $in)) {
+            $out['auto_score'] = (bool) $in['auto_score'];
         }
         if (array_key_exists('cluster_window_h', $in)) {
             $out['cluster_window_h'] = max(1, min(720, (int) $in['cluster_window_h']));

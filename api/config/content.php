@@ -14,5 +14,7 @@ return [
         'enabled' => (bool) env('CONTENT_PIPELINE_ENABLED', true),
         // Очередь шагов 1–5. В Community воркер слушает default; на сервере с очередью content-fast укажите её.
         'queue' => env('CONTENT_PIPELINE_QUEUE', 'default'),
+        // Очередь ИИ-шагов (оценка, факты, черновик): долгие запросы к модели лучше держать отдельно от быстрой обработки.
+        'ai_queue' => env('CONTENT_PIPELINE_AI_QUEUE', 'default'),
     ],
 ];

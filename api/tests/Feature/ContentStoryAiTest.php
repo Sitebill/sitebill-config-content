@@ -136,3 +136,52 @@ test('AI steps are for the owner and the editor, and need a connected model', fu
     contentAs($this, contentMember('author'), $q, ['id' => $story->id])->assertGraphQLErrorMessage('This action is unauthorized.');
     contentAs($this, createAdminUser(), $q, ['id' => $story->id])->assertGraphQLErrorMessage('ИИ не подключён. Укажите API-ключ провайдера в настройках (раздел «ИИ») или обратитесь к администратору платформы.');
 });
+
+test('a step runs in the background: the story is marked while it works, the result and errors are kept in it', function () {
+    $story = saStory();
+    $admin = saAdmin($this, ['{"score": 64, "reason": "ok"}', 'не json']);
+    $run = 'mutation ($id: ID!, $s: String!) { contentRunStoryAi(id: $id, step: $s) { ai_task ai_error score } }';
+    $get = fn () => contentAs($this, $admin, '{ contentStory(id: ' . $story->id . ') { ai_task ai_error score } }')->assertGraphQLErrorFree()->json('data.contentStory');
+
+    contentAs($this, $admin, $run, ['id' => $story->id, 's' => 'score'])->assertGraphQLErrorFree(); // очередь sync: задача выполнилась сразу
+    expect($get())->toBe(['ai_task' => null, 'ai_error' => null, 'score' => 64]);
+
+    contentAs($this, $admin, $run, ['id' => $story->id, 's' => 'score'])->assertGraphQLErrorFree();
+    expect($get()['ai_error'])->toBe('Модель вернула ответ в неожиданном формате. Попробуйте ещё раз.')->and($get()['score'])->toBe(64);
+
+    contentAs($this, $admin, $run, ['id' => $story->id, 's' => 'nonsense'])->assertJsonStructure(['errors' => [['extensions' => ['validation']]]]);
+});
+
+test('a running step blocks a second one, a stale mark does not', function () {
+    $story = saStory();
+    $admin = saAdmin($this, ['{"score": 10}']);
+    $run = 'mutation ($id: ID!) { contentRunStoryAi(id: $id, step: "score") { ai_task } }';
+
+    $story->forceFill(['ai_task' => 'facts', 'ai_started_at' => now()->subMinute()])->save();
+    contentAs($this, $admin, $run, ['id' => $story->id])->assertJsonStructure(['errors' => [['extensions' => ['validation']]]]);
+    expect(Http::recorded())->toHaveCount(0);
+
+    $story->forceFill(['ai_started_at' => now()->subMinutes(30)])->save();
+    contentAs($this, $admin, $run, ['id' => $story->id])->assertGraphQLErrorFree();
+    expect($story->refresh()->score)->toBe(10)->and($story->ai_task)->toBeNull();
+});
+
+test('auto scoring scores new stories of a project that opted in, and stays silent without a model', function () {
+    config(['content.pipeline.enabled' => true]);
+    $project = plProject();
+    $off = plProject('Без автооценки', 'яхта');
+    saAdmin($this, ['{"score": 70, "reason": "авто", "category": "Отели", "city": ""}']);
+    \App\Configs\Content\Pipeline\Rules::save($project->id, ['auto_score' => true], 'тест', null);
+
+    plIngest(plSource('А', $project));
+    $story = Story::query()->where('project_id', $project->id)->firstOrFail();
+    expect($story->score)->toBe(70)->and($story->score_reason)->toBe('авто');
+
+    plIngest(plSource('Б', $off), ['title' => 'Налог', 'text' => 'Правительство утвердило повышение налога на недвижимость для нерезидентов с первого января, ставка вырастет почти вдвое по сообщению министерства финансов.']);
+    expect(Story::query()->where('project_id', $off->id)->firstOrFail()->score)->toBeNull();
+
+    \App\Models\TenantAiConnection::query()->delete(); // модели нет: автооценка тихо пропускается
+    plIngest(plSource('В', $project), ['title' => 'Другое', 'text' => 'Совершенно другая новость о выставке яхт и катеров в порту города, которая пройдёт на следующей неделе и соберёт участников из десяти стран региона.']);
+    $second = Story::query()->where('project_id', $project->id)->where('id', '!=', $story->id)->first();
+    expect($second?->score)->toBeNull()->and($second?->ai_error)->toBeNull()->and($second?->ai_task)->toBeNull();
+});

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CM_DRAFT_STORY, CM_EXTRACT_FACTS, CM_MERGE_STORIES, CM_SAVE_FACTS, CM_SCORE_STORY, CM_SET_STORY_STATUS, CM_SPLIT_STORY, CM_STORIES, CM_STORY } from '../../../graphql/content/documents'
+import { CM_MERGE_STORIES, CM_RUN_STORY_AI, CM_SAVE_FACTS, CM_SET_STORY_STATUS, CM_SPLIT_STORY, CM_STORIES, CM_STORY } from '../../../graphql/content/documents'
 
 // «Сюжеты»: материалы об одном событии, склеенные конвейером (docs/roadmap/CONTENT_PIPELINE.md §5.1).
 // Редактор отбирает: в работу, отложить, отклонить с причиной, объединить или вынести материал. Права: content.manage, проверку делает бэкенд.
@@ -9,7 +9,7 @@ interface StoryItem { id: string; source_name: string; title?: string | null; ex
 interface Fact { id?: string; item_id?: number | null; text: string; quote?: string | null; verified: boolean; included: boolean; edited: boolean }
 interface Check { code: string; ok: boolean; detail?: string | null }
 interface Story {
-  score_reason?: string | null; publication_id?: number | null; checks?: Check[]; facts?: Fact[] | null
+  ai_task?: string | null; ai_error?: string | null; score_reason?: string | null; publication_id?: number | null; checks?: Check[]; facts?: Fact[] | null
   id: string; project_id: number; project_name: string; title: string; summary?: string | null; score?: number | null; status: string; dismiss_reason?: string | null
   has_updates: boolean; last_item_at?: string | null; snoozed_until?: string | null; items_count: number; sources_count: number; items?: StoryItem[] | null
 }
@@ -60,23 +60,38 @@ function show(s: Story) { opened.value = s; facts.value = (s.facts || []).map(f 
 
 async function open(s: Story) {
   mergeWith.value = ''
-  try { show((await ws.query(CM_STORY, { id: s.id })).contentStory) } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
+  try { stopPoll(); show((await ws.query(CM_STORY, { id: s.id })).contentStory); if (opened.value?.ai_task) schedulePoll(opened.value.id) } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
 }
 
-// ИИ-шаги идут по порядку: оценка → факты → черновик. Каждый шаг — отдельная кнопка, результат виден и правится до следующего.
+// ИИ-шаги идут в фоне, по порядку: оценка → факты → черновик. Кнопка запускает шаг, дальше опрашиваем сюжет, пока метка «выполняется» не снимется.
+let poll: ReturnType<typeof setTimeout> | null = null
+const busyStep = computed(() => opened.value?.ai_task || '')
+
+function stopPoll() { if (poll) { clearTimeout(poll); poll = null } }
+function schedulePoll(id: string, tries = 0) {
+  stopPoll()
+  poll = setTimeout(async () => {
+    if (!opened.value || opened.value.id !== id) return
+    try {
+      const s: Story = (await ws.query(CM_STORY, { id })).contentStory
+      const was = opened.value.ai_task
+      if (s.ai_task && tries < 100) { opened.value.ai_task = s.ai_task; schedulePoll(id, tries + 1); return }
+      show(s)
+      if (s.ai_error) toast.add({ title: s.ai_error, color: 'error' })
+      else if (was === 'draft') toast.add({ title: t('content.story_draft_done'), color: 'success' })
+      await load()
+    } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
+  }, 2500)
+}
+
 async function ai(step: 'score' | 'facts' | 'draft') {
   if (!opened.value) return
-  aiBusy.value = step
   try {
-    const id = opened.value.id
-    const r = step === 'score' ? (await ws.mutate(CM_SCORE_STORY, { id })).contentScoreStory
-      : step === 'facts' ? (await ws.mutate(CM_EXTRACT_FACTS, { id })).contentExtractStoryFacts
-        : (await ws.mutate(CM_DRAFT_STORY, { id, locale: String(locale.value) })).contentDraftStory
-    show(r)
-    if (step === 'draft') toast.add({ title: t('content.story_draft_done'), color: 'success' })
-    await load()
-  } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) } finally { aiBusy.value = '' }
+    show((await ws.mutate(CM_RUN_STORY_AI, { id: opened.value.id, step, locale: String(locale.value) })).contentRunStoryAi)
+    schedulePoll(opened.value!.id)
+  } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
 }
+onBeforeUnmount(stopPoll)
 
 async function saveFacts() {
   if (!opened.value) return
@@ -220,9 +235,11 @@ const statusColor = (s: string) => ({ inbox: 'info', selected: 'success', snooze
             <div class="space-y-3 border-t border-default pt-3">
               <div class="flex flex-wrap items-center gap-2">
                 <h4 class="text-sm font-semibold uppercase tracking-wide text-muted">{{ t('content.story_ai') }}</h4>
-                <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-gauge" :loading="aiBusy === 'score'" :disabled="!!aiBusy" :label="t('content.story_ai_score')" @click="ai('score')" />
-                <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-list-checks" :loading="aiBusy === 'facts'" :disabled="!!aiBusy" :label="t('content.story_ai_facts')" @click="ai('facts')" />
+                <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-gauge" :loading="busyStep === 'score'" :disabled="!!busyStep" :label="t('content.story_ai_score')" @click="ai('score')" />
+                <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-list-checks" :loading="busyStep === 'facts'" :disabled="!!busyStep" :label="t('content.story_ai_facts')" @click="ai('facts')" />
               </div>
+              <p v-if="busyStep" class="text-sm text-muted">{{ t('content.story_ai_running_' + busyStep) }}</p>
+              <p v-else-if="opened.ai_error" class="text-sm text-error">{{ opened.ai_error }}</p>
               <p v-if="opened.score != null" class="text-sm"><b>{{ t('content.story_score', { n: opened.score }) }}</b><template v-if="opened.score_reason"> — {{ opened.score_reason }}</template></p>
 
               <div v-if="facts.length || newFact" class="space-y-2">
@@ -238,8 +255,8 @@ const statusColor = (s: string) => ({ inbox: 'info', selected: 'success', snooze
                 </div>
                 <UInput v-model="newFact" class="w-full" :placeholder="t('content.fact_add_ph')" maxlength="600" />
                 <div class="flex flex-wrap items-center gap-2">
-                  <UButton size="sm" color="neutral" variant="outline" :loading="aiBusy === 'save'" :disabled="!!aiBusy" :label="t('content.save')" @click="saveFacts" />
-                  <UButton size="sm" icon="i-lucide-pen-line" :loading="aiBusy === 'draft'" :disabled="!!aiBusy || !includedFacts" :label="t('content.story_ai_draft', { n: includedFacts })" @click="ai('draft')" />
+                  <UButton size="sm" color="neutral" variant="outline" :loading="aiBusy === 'save'" :disabled="!!busyStep || aiBusy === 'save'" :label="t('content.save')" @click="saveFacts" />
+                  <UButton size="sm" icon="i-lucide-pen-line" :loading="busyStep === 'draft'" :disabled="!!busyStep || !includedFacts" :label="t('content.story_ai_draft', { n: includedFacts })" @click="ai('draft')" />
                 </div>
                 <p class="text-xs text-muted">{{ t('content.story_ai_hint') }}</p>
               </div>

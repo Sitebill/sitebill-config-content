@@ -84,15 +84,16 @@ export const CM_RESUME_SOURCE = gql`mutation CmResumeSource($id: ID!) { contentR
 export const CM_RUN_SOURCE_NOW = gql`mutation CmRunSourceNow($id: ID!) { contentRunSourceNow(id: $id) { ${SOURCE_FIELDS} } }`
 
 // Обработка материалов: сюжеты и правила конвейера (фаза 3).
-const STORY_FIELDS = 'id project_id project_name title summary category city score status dismiss_reason has_updates first_seen_at last_item_at snoozed_until items_count sources_count score_reason publication_id checks { code ok detail }'
+const STORY_FIELDS = 'id project_id project_name title summary category city score status dismiss_reason has_updates first_seen_at last_item_at snoozed_until items_count sources_count ai_task ai_error score_reason publication_id checks { code ok detail }'
 const STORY_FACTS = 'facts { id item_id text quote verified included edited }'
 const STORY_ITEMS = 'items { id source_name title excerpt url published_at received_at origin_name is_duplicate retracted }'
-const RULES_FIELDS = 'project_id version min_chars stop_words stop_sources ad_filter cluster_window_h cluster_threshold include_words exclude_words history { version created_at reason is_current }'
+const RULES_FIELDS = 'project_id version min_chars stop_words stop_sources ad_filter cluster_window_h cluster_threshold include_words exclude_words auto_score history { version created_at reason is_current }'
 export const CM_STORIES = gql`query CmStories($status: String, $project_id: Int, $search: String, $updated_only: Boolean, $page: Int, $per_page: Int) { contentStories(status: $status, project_id: $project_id, search: $search, updated_only: $updated_only, page: $page, per_page: $per_page) { total data { ${STORY_FIELDS} } } contentStoryCounters { inbox selected snoozed dismissed updated unrouted skipped } }`
 export const CM_STORY = gql`query CmStory($id: ID!) { contentStory(id: $id) { ${STORY_FIELDS} ${STORY_FACTS} ${STORY_ITEMS} } }`
 export const CM_SET_STORY_STATUS = gql`mutation CmSetStoryStatus($id: ID!, $status: String!, $reason: String, $snoozed_until: String) { contentSetStoryStatus(id: $id, status: $status, reason: $reason, snoozed_until: $snoozed_until) { ${STORY_FIELDS} } }`
 export const CM_MERGE_STORIES = gql`mutation CmMergeStories($into_id: ID!, $from_id: ID!) { contentMergeStories(into_id: $into_id, from_id: $from_id) { ${STORY_FIELDS} ${STORY_ITEMS} } }`
 export const CM_SPLIT_STORY = gql`mutation CmSplitStory($story_id: ID!, $item_id: ID!) { contentSplitStory(story_id: $story_id, item_id: $item_id) { ${STORY_FIELDS} ${STORY_ITEMS} } }`
+export const CM_RUN_STORY_AI = gql`mutation CmRunStoryAi($id: ID!, $step: String!, $locale: String) { contentRunStoryAi(id: $id, step: $step, locale: $locale) { ${STORY_FIELDS} ${STORY_FACTS} ${STORY_ITEMS} } }`
 export const CM_SCORE_STORY = gql`mutation CmScoreStory($id: ID!) { contentScoreStory(id: $id) { ${STORY_FIELDS} ${STORY_FACTS} ${STORY_ITEMS} } }`
 export const CM_EXTRACT_FACTS = gql`mutation CmExtractFacts($id: ID!) { contentExtractStoryFacts(id: $id) { ${STORY_FIELDS} ${STORY_FACTS} ${STORY_ITEMS} } }`
 export const CM_SAVE_FACTS = gql`mutation CmSaveFacts($story_id: ID!, $facts: [ContentStoryFactInput!]!) { contentSaveStoryFacts(story_id: $story_id, facts: $facts) { ${STORY_FIELDS} ${STORY_FACTS} ${STORY_ITEMS} } }`

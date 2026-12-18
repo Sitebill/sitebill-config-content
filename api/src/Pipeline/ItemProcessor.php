@@ -174,7 +174,19 @@ final class ItemProcessor
             }
             $rules = Rules::forProject($project->id);
             $story = $this->findStory($item, $project->id, (int) $rules->get('cluster_window_h'), (float) $rules->get('cluster_threshold'));
-            $story ? $this->stories->add($story, $item) : $this->stories->create($project->id, $item);
+            if ($story) {
+                $this->stories->add($story, $item);
+
+                return;
+            }
+            $new = $this->stories->create($project->id, $item);
+            if ($rules->get('auto_score')) {
+                try {
+                    app(StoryAi::class)->start($new, 'score', 'ru', null, true);
+                } catch (\Throwable $e) {
+                    report($e); // автооценка не должна ломать обработку материала
+                }
+            }
         });
     }
 

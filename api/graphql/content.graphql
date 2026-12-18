@@ -824,6 +824,10 @@ type ContentStory {
     snoozed_until: String
     items_count: Int!
     sources_count: Int!
+    "score | facts | draft while an AI step runs in the background, otherwise null"
+    ai_task: String
+    "Why the last AI step failed (safe to show)"
+    ai_error: String
     "Why the scoring step gave this score"
     score_reason: String
     "The publication created from the story draft"
@@ -913,6 +917,8 @@ type ContentPipelineRules {
     cluster_threshold: Float!
     include_words: [String!]!
     exclude_words: [String!]!
+    "Score every new story of the project automatically (uses the tenant's own model)"
+    auto_score: Boolean!
     history: [ContentRulesVersion!]!
 }
 
@@ -925,6 +931,7 @@ input ContentPipelineRulesInput {
     cluster_threshold: Float
     include_words: [String!]
     exclude_words: [String!]
+    auto_score: Boolean
 }
 
 extend type Query {
@@ -946,6 +953,11 @@ extend type Query {
 }
 
 extend type Mutation {
+    "Runs an AI step in the background: step is score | facts | draft. Poll contentStory until ai_task is null"
+    contentRunStoryAi(id: ID! step: String! locale: String): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@runAi")
+
     "Step 6: score 0-100 with a reason, category and city (AI gateway)"
     contentScoreStory(id: ID!): ContentStory!
         @guard @can(ability: "content.manage", model: "Tenant")

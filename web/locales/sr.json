@@ -673,6 +673,11 @@
     "check_length_ok": "Dužina je u redu",
     "check_length_fail": "Tekst je prekratak",
     "check_markup_ok": "Bez oznaka",
-    "check_markup_fail": "U tekstu je ostala oznaka"
+    "check_markup_fail": "U tekstu je ostala oznaka",
+    "story_ai_running_score": "Ocenjujem priču…",
+    "story_ai_running_facts": "Izdvajam činjenice…",
+    "story_ai_running_draft": "Pišem nacrt…",
+    "rules_auto_score": "Automatski oceni nove priče",
+    "rules_auto_score_hint": "Troši tokene vašeg modela: jedan zahtev po novoj priči projekta. Bez povezanog modela ne radi ništa."
   }
 }

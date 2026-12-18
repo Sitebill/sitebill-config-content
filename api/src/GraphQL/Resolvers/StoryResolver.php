@@ -90,6 +90,15 @@ final class StoryResolver
 
     // ------------------------------------------------------------------ ИИ-шаги
 
+    /** Запускает шаг в фоне и сразу возвращает сюжет с меткой «выполняется»; интерфейс опрашивает contentStory, пока метка не снимется. */
+    public function runAi(mixed $root, array $args): array
+    {
+        $story = Story::query()->findOrFail($args['id']);
+        $this->ai->start($story, (string) $args['step'], (string) ($args['locale'] ?? 'ru'), Auth::user());
+
+        return $this->rows(collect([$story->refresh()]), true)[0];
+    }
+
     public function score(mixed $root, array $args): array
     {
         return $this->rows(collect([$this->ai->score(Story::query()->findOrFail($args['id']), Auth::user())->refresh()]), true)[0];
@@ -148,7 +157,7 @@ final class StoryResolver
         }
         $input = $args['input'];
         // Фильтры — на уровне тенанта, маршрутизация — проекта: чужие для уровня ключи не принимаем, чтобы не плодить двусмысленность.
-        $allowed = $pid === null ? ['min_chars', 'stop_words', 'stop_sources', 'ad_filter', 'cluster_window_h', 'cluster_threshold'] : ['include_words', 'exclude_words', 'cluster_window_h', 'cluster_threshold'];
+        $allowed = $pid === null ? ['min_chars', 'stop_words', 'stop_sources', 'ad_filter', 'cluster_window_h', 'cluster_threshold'] : ['include_words', 'exclude_words', 'auto_score', 'cluster_window_h', 'cluster_threshold'];
         $merged = array_merge(Rules::current($pid), array_intersect_key($input, array_flip($allowed)));
         Rules::save($pid, $merged, $args['reason'] ?? null, Auth::user());
         PipelineEvents::record('rules.changed', 'project', (int) $pid, ['version' => PipelineRules::query()->where('project_id', $pid)->max('version')], 'info', $pid);
@@ -168,7 +177,7 @@ final class StoryResolver
         return [
             'project_id' => $pid, 'version' => $cur?->version ?? 0, 'min_chars' => $all['min_chars'], 'stop_words' => $all['stop_words'], 'stop_sources' => $all['stop_sources'],
             'ad_filter' => $all['ad_filter'], 'cluster_window_h' => $all['cluster_window_h'], 'cluster_threshold' => (float) $all['cluster_threshold'],
-            'include_words' => $all['include_words'], 'exclude_words' => $all['exclude_words'], 'history' => $history,
+            'auto_score' => (bool) $all['auto_score'], 'include_words' => $all['include_words'], 'exclude_words' => $all['exclude_words'], 'history' => $history,
         ];
     }
 
@@ -195,7 +204,7 @@ final class StoryResolver
                 'has_updates' => $s->has_updates, 'first_seen_at' => $s->first_seen_at?->toDateTimeString(), 'last_item_at' => $s->last_item_at?->toDateTimeString(),
                 'snoozed_until' => $s->snoozed_until?->toDateTimeString(),
                 'items_count' => (int) ($counts[$s->id]->items ?? 0), 'sources_count' => (int) ($counts[$s->id]->sources ?? 0), 'items' => null,
-                'score_reason' => $s->score_reason, 'publication_id' => $s->publication_id, 'checks' => $s->checks ?? [], 'facts' => null,
+                'ai_task' => StoryAi::running($s) ? $s->ai_task : null, 'ai_error' => $s->ai_error, 'score_reason' => $s->score_reason, 'publication_id' => $s->publication_id, 'checks' => $s->checks ?? [], 'facts' => null,
             ];
             if ($detail) {
                 $row['facts'] = StoryFact::query()->where('story_id', $s->id)->orderBy('position')->get()->map(fn ($f) => [

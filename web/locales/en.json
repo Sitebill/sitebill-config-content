@@ -673,6 +673,11 @@
     "check_length_ok": "Length is fine",
     "check_length_fail": "The text is too short",
     "check_markup_ok": "No markup",
-    "check_markup_fail": "Markup is left in the text"
+    "check_markup_fail": "Markup is left in the text",
+    "story_ai_running_score": "Scoring the story…",
+    "story_ai_running_facts": "Extracting facts…",
+    "story_ai_running_draft": "Writing the draft…",
+    "rules_auto_score": "Score new stories automatically",
+    "rules_auto_score_hint": "Uses the tokens of your model: one request per new story of the project. Does nothing without a connected model."
   }
 }

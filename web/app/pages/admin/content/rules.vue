@@ -7,7 +7,7 @@ definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 interface Rules {
   project_id?: number | null; version: number; min_chars: number; stop_words: string[]; stop_sources: number[]; ad_filter: boolean; cluster_window_h: number
-  cluster_threshold: number; include_words: string[]; exclude_words: string[]; history: { version: number; created_at?: string | null; reason?: string | null; is_current: boolean }[]
+  cluster_threshold: number; auto_score: boolean; include_words: string[]; exclude_words: string[]; history: { version: number; created_at?: string | null; reason?: string | null; is_current: boolean }[]
 }
 
 const { t, locale } = useI18n()
@@ -18,7 +18,7 @@ const scope = ref('')
 const rules = ref<Rules | null>(null)
 const sources = ref<{ id: string; name: string; channel: string }[]>([])
 const counters = ref({ unrouted: 0, skipped: 0 })
-const f = reactive({ min_chars: '100', stop_words: '', ad_filter: true, window: '72', threshold: '0.35', include: '', exclude: '', stop_sources: [] as number[], reason: '' })
+const f = reactive({ min_chars: '100', stop_words: '', ad_filter: true, window: '72', threshold: '0.35', include: '', exclude: '', auto_score: false, stop_sources: [] as number[], reason: '' })
 const busy = ref(false)
 
 const lines = (v: string) => v.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean)
@@ -32,7 +32,7 @@ async function load() {
     const x = rules.value!
     Object.assign(f, {
       min_chars: String(x.min_chars), stop_words: x.stop_words.join('\n'), ad_filter: x.ad_filter, window: String(x.cluster_window_h), threshold: String(x.cluster_threshold),
-      include: x.include_words.join('\n'), exclude: x.exclude_words.join('\n'), stop_sources: [...x.stop_sources], reason: '',
+      include: x.include_words.join('\n'), auto_score: x.auto_score, exclude: x.exclude_words.join('\n'), stop_sources: [...x.stop_sources], reason: '',
     })
   } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
 }
@@ -43,7 +43,7 @@ async function save() {
   busy.value = true
   const input: Record<string, unknown> = { cluster_window_h: Number(f.window) || 72, cluster_threshold: Number(f.threshold) || 0.35 }
   if (!scope.value) Object.assign(input, { min_chars: Number(f.min_chars) || 0, stop_words: lines(f.stop_words), ad_filter: f.ad_filter, stop_sources: f.stop_sources })
-  else Object.assign(input, { include_words: lines(f.include), exclude_words: lines(f.exclude) })
+  else Object.assign(input, { include_words: lines(f.include), exclude_words: lines(f.exclude), auto_score: f.auto_score })
   try {
     await ws.mutate(CM_SAVE_PIPELINE_RULES, { project_id: scope.value ? Number(scope.value) : null, input, reason: f.reason.trim() || null })
     toast.add({ title: t('content.rules_saved'), color: 'success' })
@@ -93,6 +93,7 @@ const when = (v?: string | null) => v ? new Intl.DateTimeFormat(String(locale.va
           <template v-else>
             <UFormField :label="t('content.rules_include')" :hint="t('content.rules_include_hint')"><textarea v-model="f.include" :class="CM_FIELD" rows="3" /></UFormField>
             <UFormField :label="t('content.rules_exclude')" :hint="t('content.rules_exclude_hint')"><textarea v-model="f.exclude" :class="CM_FIELD" rows="3" /></UFormField>
+            <label class="flex items-start gap-2 text-sm"><input v-model="f.auto_score" type="checkbox" class="mt-1"><span>{{ t('content.rules_auto_score') }}<span class="block text-xs text-muted">{{ t('content.rules_auto_score_hint') }}</span></span></label>
           </template>
           <div class="grid gap-3 sm:grid-cols-2">
             <UFormField :label="t('content.rules_window')" :hint="t('content.rules_window_hint')"><UInput v-model="f.window" class="w-full" type="number" min="1" max="720" /></UFormField>
