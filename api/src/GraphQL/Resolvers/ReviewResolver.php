@@ -45,6 +45,7 @@ final class ReviewResolver
 
         $pub->status = $decision === 'approve' ? 'ready' : 'in_work';
         $pub->save();
+        app(\App\Configs\Content\Autopublish\DecisionService::class)->onHumanDecision($pub, $decision, $args['reason'] ?? null, \Illuminate\Support\Facades\Auth::id());
 
         return $this->plain($this->record($pub, $decision, $body));
     }

@@ -281,7 +281,79 @@ input ContentReportChannelInput {
     status: String @rules(apply: ["nullable", "in:active,disabled"])
 }
 
+type ContentPolicyParam {
+    key: String!
+    group: String!
+    type: String!
+    "JSON-encoded current value."
+    value: String!
+    "JSON-encoded default."
+    default: String!
+    min: Float
+    max: Float
+    options: [String!]!
+    "default | tenant | project"
+    source: String!
+}
+
+type ContentPolicyVersion {
+    version: Int!
+    reason: String
+    created_at: String
+}
+
+type ContentPolicy {
+    version: Int!
+    params: [ContentPolicyParam!]!
+    versions: [ContentPolicyVersion!]!
+}
+
+type ContentReadinessCheck {
+    key: String!
+    value: Float
+    target: Float!
+    ok: Boolean!
+    "min | max"
+    direction: String!
+}
+
+type ContentReadiness {
+    ready: Boolean!
+    count: Int!
+    window: Int!
+    checks: [ContentReadinessCheck!]!
+}
+
+"What the system would have done with a draft (nothing is published without a human yet)."
+type ContentPublishDecision {
+    id: ID!
+    publication_id: ID!
+    story_id: ID
+    title: String!
+    mode: String!
+    "publish | human"
+    decision: String!
+    verdict: Int!
+    reasons: [String!]!
+    policy_version: Int!
+    attempts: Int!
+    human_action: String
+    created_at: String
+}
+
 extend type Query {
+    contentPolicy(project_id: ID): ContentPolicy!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@policy")
+
+    contentAutopublishReadiness(project_id: ID): ContentReadiness!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@readiness")
+
+    contentPublishDecisions(project_id: ID limit: Int = 50): [ContentPublishDecision!]!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@decisions")
+
     contentReportBots: [ContentReportBot!]!
         @guard @can(ability: "content.manage", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReportResolver@bots")
@@ -383,6 +455,15 @@ input ContentAiInput {
 }
 
 extend type Mutation {
+    "Saves a new policy version. config is a JSON object of changed parameters (null resets a project override). The owner changes anything; an editor can only tighten."
+    contentPolicySave(project_id: ID config: String! reason: String @rules(apply: ["nullable", "max:200"])): ContentPolicy!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@save")
+
+    contentPolicyRestore(project_id: ID version: Int!): ContentPolicy!
+        @guard @can(ability: "content.team", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\AutopublishResolver@restore")
+
     "Starts connecting a Telegram group: returns the command with a one-time code for a group administrator to send there."
     contentReportLink(bot_id: ID! project_id: ID minimal: Boolean = false locale: String = "ru" @rules(apply: ["in:ru,en,sr,tg"])): ContentReportLink!
         @guard @can(ability: "content.manage", model: "Tenant")
@@ -497,7 +578,7 @@ extend type Mutation {
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReviewResolver@addComment")
 
     "The approver accepts (-> ready) or returns (-> in work, the comment is required) a publication that is in review."
-    contentDecide(publication_id: ID! decision: ContentDecision! comment: String @rules(apply: ["nullable", "max:2000"])): ContentComment!
+    contentDecide(publication_id: ID! decision: ContentDecision! comment: String @rules(apply: ["nullable", "max:2000"]) reason: String @rules(apply: ["nullable", "in:fact_error,style,other"])): ContentComment!
         @guard @can(ability: "content.approve", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\ReviewResolver@decide")
 

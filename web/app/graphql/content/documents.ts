@@ -114,3 +114,9 @@ export const CM_REPORT_LINK = gql`mutation CmReportLink($bot_id: ID!, $project_i
 export const CM_REPORT_SAVE = gql`mutation CmReportSave($id: ID!, $input: ContentReportChannelInput!) { contentReportChannelSave(id: $id, input: $input) { ${REPORT_CHANNEL_FIELDS} } }`
 export const CM_REPORT_DELETE = gql`mutation CmReportDelete($id: ID!) { contentReportChannelDelete(id: $id) }`
 export const CM_REPORT_TEST = gql`mutation CmReportTest($id: ID!) { contentReportTest(id: $id) { ${REPORT_CHANNEL_FIELDS} } }`
+
+const POLICY_FIELDS = 'version params { key group type value default min max options source } versions { version reason created_at }'
+export const CM_POLICY = gql`query CmPolicy($p: ID) { contentPolicy(project_id: $p) { ${POLICY_FIELDS} } contentAutopublishReadiness(project_id: $p) { ready count window checks { key value target ok direction } } }`
+export const CM_POLICY_SAVE = gql`mutation CmPolicySave($p: ID, $config: String!, $reason: String) { contentPolicySave(project_id: $p, config: $config, reason: $reason) { ${POLICY_FIELDS} } }`
+export const CM_POLICY_RESTORE = gql`mutation CmPolicyRestore($p: ID, $version: Int!) { contentPolicyRestore(project_id: $p, version: $version) { ${POLICY_FIELDS} } }`
+export const CM_DECISIONS = gql`query CmDecisions($p: ID) { contentPublishDecisions(project_id: $p, limit: 100) { id publication_id title mode decision verdict reasons policy_version attempts human_action created_at } }`

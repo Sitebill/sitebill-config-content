@@ -179,6 +179,10 @@ final class StoryAi
             $pub->fill(['title' => mb_substr($title, 0, 200), 'body' => $body])->save();
             $story->forceFill(['publication_id' => $pub->id, 'checks' => $checks, 'has_updates' => false, 'status' => in_array($story->status, ['inbox', 'selected', 'snoozed'], true) ? 'review' : $story->status])->save();
         });
+        // Решение «публиковала бы система сама» пишется рядом с черновиком — редактор по-прежнему решает сам.
+        if ($saved = Publication::query()->find($story->publication_id)) {
+            app(\App\Configs\Content\Autopublish\DecisionService::class)->recordDraft($story, $saved, $checks, $body);
+        }
         PipelineEvents::record('story.drafted', 'story', $story->id, ['publication_id' => $story->publication_id, 'checks_failed' => count(array_filter($checks, fn ($c) => ! $c['ok']))], 'progress', $story->project_id);
 
         return $story;
