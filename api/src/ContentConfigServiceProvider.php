@@ -3,6 +3,7 @@
 namespace App\Configs\Content;
 
 use App\Configs\Content\Console\NodesTickCommand;
+use App\Configs\Content\Console\ProcessBacklogCommand;
 use App\Configs\Content\Http\AuthenticateNode;
 use App\Configs\Content\Http\AuthenticateSource;
 use App\Configs\Content\Http\IngestController;
@@ -32,7 +33,7 @@ class ContentConfigServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/content.php', 'content');
-        $this->commands([NodesTickCommand::class]);
+        $this->commands([NodesTickCommand::class, ProcessBacklogCommand::class]);
     }
 
     public function boot(): void
@@ -40,7 +41,10 @@ class ContentConfigServiceProvider extends ServiceProvider
         $this->registerEntitlements();
         $this->registerIngestRoutes();
         $this->registerNodeRoutes();
-        $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('content:nodes-tick')->everyMinute()->withoutOverlapping(5));
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            $schedule->command('content:nodes-tick')->everyMinute()->withoutOverlapping(5);
+            $schedule->command('content:process-backlog')->everyFiveMinutes()->withoutOverlapping(10);
+        });
         $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
 
         // Участник команды без роли admin: фронт покажет ему меню конфигурации (config_role в ответе /user).

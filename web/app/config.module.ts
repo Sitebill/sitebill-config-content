@@ -5,13 +5,15 @@ import type { ConfigModuleDefinition, ConfigNavContext, ConfigNavItem } from '~/
 type NavT = ConfigNavContext['t']
 
 /**
- * «Входящие» и «Источники» (docs/roadmap/CONTENT_PIPELINE.md §5.4). Пока пункта два, они идут плоско; когда у раздела
- * появятся подпункты (правила, конвейер), «Источники» станут группой «Источники материалов».
+ * «Сюжеты», «Входящие», «Источники» и «Правила» (docs/roadmap/CONTENT_PIPELINE.md §5.4). Пока подпунктов мало, они идут плоско;
+ * когда раздел разрастётся, «Источники» и «Правила» станут группой «Источники материалов».
  */
 function intakeItems(t: NavT): ConfigNavItem[] {
   return [
+    { label: t('content.nav_stories'), icon: 'i-lucide-layers', to: '/admin/content/stories' },
     { label: t('content.nav_inbox'), icon: 'i-lucide-inbox', to: '/admin/content/inbox' },
     { label: t('content.nav_sources'), icon: 'i-lucide-rss', to: '/admin/content/sources' },
+    { label: t('content.nav_rules'), icon: 'i-lucide-sliders-horizontal', to: '/admin/content/rules' },
   ]
 }
 

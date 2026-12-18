@@ -14,6 +14,9 @@ require_once __DIR__ . '/../Support.php';
 
 // Контент-фабрика, фаза 2: управляемые узлы сбора (docs/roadmap/CONTENT_NODE_PROTOCOL.md).
 
+// Обработка материалов (сюжеты) проверяется отдельно в ContentPipelineTest; здесь она не должна менять состояния.
+beforeEach(fn () => config(['content.pipeline.enabled' => false]));
+
 const NODE_BASE = '/api/v1/content/node';
 
 /** Личность сборщика заполнена: без неё живые источники не выдаются. */

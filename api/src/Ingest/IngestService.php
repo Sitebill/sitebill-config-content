@@ -5,7 +5,9 @@ namespace App\Configs\Content\Ingest;
 use App\Configs\Content\Models\IngestBatch;
 use App\Configs\Content\Models\Item;
 use App\Configs\Content\Models\ItemMedia;
+use App\Configs\Content\Jobs\ProcessItemJob;
 use App\Configs\Content\Models\Source;
+use App\Configs\Content\Pipeline\StoryService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -75,6 +77,7 @@ final class IngestService
             $item->forceFill(['state' => 'retracted', 'retracted_at' => now()])->save();
             // warn: по отозванному материалу может быть черновик или публикация (фазы 3+ добавят предупреждение редактору).
             PipelineEvents::record('item.retracted', 'item', $item->id, ['source_id' => $source->id, 'reason' => $reason], 'warn');
+            app(StoryService::class)->onRetracted($item);
         }
 
         return $item;
@@ -103,6 +106,7 @@ final class IngestService
             $existing->fill($this->columns($item, $changeHash))->save();
             $this->replaceMedia($existing, $item['media']);
             PipelineEvents::record('item.updated', 'item', $existing->id, ['source_id' => $source->id]);
+            app(StoryService::class)->onUpdated($existing);
 
             return ['status' => 'updated'];
         }
@@ -121,6 +125,10 @@ final class IngestService
         $this->replaceMedia($model, $item['media']);
         $source->forceFill(['last_item_at' => now()])->save();
         PipelineEvents::record('item.received', 'item', $model->id, ['source_id' => $source->id, 'test' => $model->is_test], 'progress', $source->default_project_id);
+        if (! $model->is_test && config('content.pipeline.enabled', true)) {
+            // После коммита: задача не должна увидеть материал раньше, чем он записан. Очередь настраивается (в Community — default).
+            ProcessItemJob::dispatch((int) $model->tenant_id, $model->id)->onQueue((string) config('content.pipeline.queue', 'default'))->afterCommit();
+        }
 
         return ['status' => 'accepted'];
     }

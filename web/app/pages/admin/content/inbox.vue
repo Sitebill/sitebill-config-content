@@ -150,6 +150,7 @@ async function retract(item: Item) {
       <div class="space-y-4">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge :color="stateColor(opened.state)" variant="subtle" :label="t('content.inbox_state_' + opened.state)" />
+          <UBadge v-if="opened.skip_reason" color="neutral" variant="outline" :label="t('content.skip_' + opened.skip_reason)" />
           <UBadge v-if="opened.is_test" color="warning" variant="subtle" :label="t('content.inbox_test_badge')" />
           <UBadge color="neutral" variant="outline" :label="t('content.item_kind_' + opened.kind)" />
           <UBadge v-if="opened.language" color="neutral" variant="outline" :label="opened.language" />

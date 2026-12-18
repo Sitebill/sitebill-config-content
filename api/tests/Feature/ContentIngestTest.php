@@ -10,6 +10,9 @@ require_once __DIR__ . '/../Support.php';
 
 // Контент-фабрика, фаза 1: приём внешних материалов (docs/roadmap/CONTENT_PIPELINE.md, CONTENT_INGEST_SPEC.md).
 
+// Обработка материалов (сюжеты) проверяется отдельно в ContentPipelineTest; здесь она не должна менять состояния.
+beforeEach(fn () => config(['content.pipeline.enabled' => false]));
+
 const CONTENT_CREATE_SOURCE = 'mutation ($i: ContentSourceInput!) { contentCreateSource(input: $i) { key source { id name mode key_prefix } } }';
 
 /** Чужой тенант с источником: возвращает [источник, открытый ключ]. */

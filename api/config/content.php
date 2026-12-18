@@ -9,4 +9,10 @@ return [
         // Сколько НОВЫХ материалов принимает один источник за сутки; лишние получают `quota_exceeded`.
         'max_items_per_source_per_day' => (int) env('CONTENT_INGEST_MAX_PER_SOURCE_DAY', 5000),
     ],
+    'pipeline' => [
+        // Обработка принятых материалов (склейка в сюжеты). Выключатель нужен для обслуживания и тестов.
+        'enabled' => (bool) env('CONTENT_PIPELINE_ENABLED', true),
+        // Очередь шагов 1–5. В Community воркер слушает default; на сервере с очередью content-fast укажите её.
+        'queue' => env('CONTENT_PIPELINE_QUEUE', 'default'),
+    ],
 ];

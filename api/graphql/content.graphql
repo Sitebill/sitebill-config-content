@@ -802,3 +802,136 @@ extend type Mutation {
         @guard @can(ability: "content.manage", model: "Tenant")
         @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\NodeResolver@runSourceNow")
 }
+
+type ContentStory {
+    id: ID!
+    project_id: Int!
+    project_name: String!
+    title: String!
+    summary: String
+    category: String
+    city: String
+    "0-100, set by the scoring step"
+    score: Int
+    "inbox | selected | drafting | review | published | dismissed | snoozed"
+    status: String!
+    "off_topic | advert | already_written | bad_source | retracted | other"
+    dismiss_reason: String
+    "A new or changed material arrived after the story was taken into work"
+    has_updates: Boolean!
+    first_seen_at: String
+    last_item_at: String
+    snoozed_until: String
+    items_count: Int!
+    sources_count: Int!
+    "Only in the single-story query"
+    items: [ContentStoryItem!]
+}
+
+type ContentStoryItem {
+    id: ID!
+    source_name: String!
+    title: String
+    excerpt: String!
+    url: String
+    published_at: String
+    received_at: String
+    origin_name: String
+    "The same text came from another source: shown, but not counted twice"
+    is_duplicate: Boolean!
+    retracted: Boolean!
+}
+
+type ContentStoryPage {
+    total: Int!
+    data: [ContentStory!]!
+}
+
+type ContentStoryCounters {
+    inbox: Int!
+    selected: Int!
+    snoozed: Int!
+    dismissed: Int!
+    updated: Int!
+    "Materials no project took"
+    unrouted: Int!
+    "Materials rejected by the filters"
+    skipped: Int!
+}
+
+type ContentRulesVersion {
+    version: Int!
+    created_at: String
+    reason: String
+    is_current: Boolean!
+}
+
+"Pipeline rules. project_id null = filters of the whole account, otherwise routing of one project."
+type ContentPipelineRules {
+    project_id: Int
+    version: Int!
+    min_chars: Int!
+    stop_words: [String!]!
+    stop_sources: [Int!]!
+    ad_filter: Boolean!
+    cluster_window_h: Int!
+    cluster_threshold: Float!
+    include_words: [String!]!
+    exclude_words: [String!]!
+    history: [ContentRulesVersion!]!
+}
+
+input ContentPipelineRulesInput {
+    min_chars: Int
+    stop_words: [String!]
+    stop_sources: [Int!]
+    ad_filter: Boolean
+    cluster_window_h: Int
+    cluster_threshold: Float
+    include_words: [String!]
+    exclude_words: [String!]
+}
+
+extend type Query {
+    contentStories(status: String project_id: Int search: String updated_only: Boolean page: Int = 1 per_page: Int = 30): ContentStoryPage!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@stories")
+
+    contentStory(id: ID!): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@story")
+
+    contentStoryCounters: ContentStoryCounters!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@counters")
+
+    contentPipelineRules(project_id: Int): ContentPipelineRules!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@rules")
+}
+
+extend type Mutation {
+    "inbox | selected | dismissed | snoozed"
+    contentSetStoryStatus(id: ID! status: String! reason: String snoozed_until: String): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@setStatus")
+
+    "Moves every material of the second story into the first one."
+    contentMergeStories(into_id: ID! from_id: ID!): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@merge")
+
+    "Takes one material out into a new story."
+    contentSplitStory(story_id: ID! item_id: ID!): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@split")
+
+    "Runs unrouted or skipped materials through the pipeline again (after the rules changed). Returns how many."
+    contentReprocessItems(state: String!): Int!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@reprocess")
+
+    contentSavePipelineRules(project_id: Int input: ContentPipelineRulesInput! reason: String): ContentPipelineRules!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@saveRules")
+}
