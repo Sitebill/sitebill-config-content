@@ -653,6 +653,26 @@
     "rules_reprocess_skipped": "Filtered out: run again ({n})",
     "rules_reprocessed": "Materials processed: {n}",
     "rules_history": "Version history",
-    "rules_current": "Current"
+    "rules_current": "Current",
+    "story_ai": "AI assistant",
+    "story_ai_score": "Score",
+    "story_ai_facts": "Extract facts",
+    "story_ai_draft": "Write a draft ({n})",
+    "story_ai_hint": "Only checked facts go into the draft. The quote shows where a fact comes from; a fact without a confirmed quote is switched off, check it yourself.",
+    "story_score": "Score {n} of 100",
+    "story_draft_done": "The draft is created and waits in the plan",
+    "story_open_plan": "Open in the plan",
+    "fact_include": "Include the fact in the draft",
+    "fact_unverified": "The quote was not found in the material",
+    "fact_edited": "Edited by hand",
+    "fact_add_ph": "Add your own fact",
+    "check_numbers_ok": "All numbers come from the facts",
+    "check_numbers_fail": "Numbers that are not in the facts",
+    "check_links_ok": "No foreign links or contacts",
+    "check_links_fail": "Links or contacts not from the facts",
+    "check_length_ok": "Length is fine",
+    "check_length_fail": "The text is too short",
+    "check_markup_ok": "No markup",
+    "check_markup_fail": "Markup is left in the text"
   }
 }

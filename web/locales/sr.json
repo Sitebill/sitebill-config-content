@@ -653,6 +653,26 @@
     "rules_reprocess_skipped": "Odbačeni: pusti ponovo ({n})",
     "rules_reprocessed": "Obrađeno materijala: {n}",
     "rules_history": "Istorija verzija",
-    "rules_current": "Važeća"
+    "rules_current": "Važeća",
+    "story_ai": "AI pomoćnik",
+    "story_ai_score": "Oceni",
+    "story_ai_facts": "Izdvoji činjenice",
+    "story_ai_draft": "Napiši nacrt ({n})",
+    "story_ai_hint": "U nacrt idu samo označene činjenice. Citat pokazuje odakle je činjenica; činjenica bez potvrđenog citata je isključena, proverite je sami.",
+    "story_score": "Ocena {n} od 100",
+    "story_draft_done": "Nacrt je napravljen i čeka u planu",
+    "story_open_plan": "Otvori u planu",
+    "fact_include": "Uključi činjenicu u nacrt",
+    "fact_unverified": "Citat nije nađen u materijalu",
+    "fact_edited": "Ručno izmenjeno",
+    "fact_add_ph": "Dodaj svoju činjenicu",
+    "check_numbers_ok": "Svi brojevi potiču iz činjenica",
+    "check_numbers_fail": "Brojevi kojih nema u činjenicama",
+    "check_links_ok": "Nema stranih linkova i kontakata",
+    "check_links_fail": "Linkovi ili kontakti nisu iz činjenica",
+    "check_length_ok": "Dužina je u redu",
+    "check_length_fail": "Tekst je prekratak",
+    "check_markup_ok": "Bez oznaka",
+    "check_markup_fail": "U tekstu je ostala oznaka"
   }
 }

@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { CM_MERGE_STORIES, CM_SET_STORY_STATUS, CM_SPLIT_STORY, CM_STORIES, CM_STORY } from '../../../graphql/content/documents'
+import { CM_DRAFT_STORY, CM_EXTRACT_FACTS, CM_MERGE_STORIES, CM_SAVE_FACTS, CM_SCORE_STORY, CM_SET_STORY_STATUS, CM_SPLIT_STORY, CM_STORIES, CM_STORY } from '../../../graphql/content/documents'
 
 // «Сюжеты»: материалы об одном событии, склеенные конвейером (docs/roadmap/CONTENT_PIPELINE.md §5.1).
 // Редактор отбирает: в работу, отложить, отклонить с причиной, объединить или вынести материал. Права: content.manage, проверку делает бэкенд.
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 interface StoryItem { id: string; source_name: string; title?: string | null; excerpt: string; url?: string | null; published_at?: string | null; received_at?: string | null; origin_name?: string | null; is_duplicate: boolean; retracted: boolean }
+interface Fact { id?: string; item_id?: number | null; text: string; quote?: string | null; verified: boolean; included: boolean; edited: boolean }
+interface Check { code: string; ok: boolean; detail?: string | null }
 interface Story {
+  score_reason?: string | null; publication_id?: number | null; checks?: Check[]; facts?: Fact[] | null
   id: string; project_id: number; project_name: string; title: string; summary?: string | null; score?: number | null; status: string; dismiss_reason?: string | null
   has_updates: boolean; last_item_at?: string | null; snoozed_until?: string | null; items_count: number; sources_count: number; items?: StoryItem[] | null
 }
@@ -29,6 +32,9 @@ const opened = ref<Story | null>(null)
 const reason = ref<string>('off_topic')
 const mergeWith = ref('')
 const loading = ref(false)
+const aiBusy = ref('')
+const facts = ref<Fact[]>([])
+const newFact = ref('')
 let timer: ReturnType<typeof setTimeout> | null = null
 
 const pages = computed(() => Math.max(1, Math.ceil(total.value / PER_PAGE)))
@@ -50,10 +56,40 @@ watch([tab, project, updatedOnly], () => { page.value = 1; load() })
 watch(page, load)
 watch(search, () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { page.value = 1; load() }, 300) })
 
+function show(s: Story) { opened.value = s; facts.value = (s.facts || []).map(f => ({ ...f })) }
+
 async function open(s: Story) {
   mergeWith.value = ''
-  try { opened.value = (await ws.query(CM_STORY, { id: s.id })).contentStory } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
+  try { show((await ws.query(CM_STORY, { id: s.id })).contentStory) } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
 }
+
+// ИИ-шаги идут по порядку: оценка → факты → черновик. Каждый шаг — отдельная кнопка, результат виден и правится до следующего.
+async function ai(step: 'score' | 'facts' | 'draft') {
+  if (!opened.value) return
+  aiBusy.value = step
+  try {
+    const id = opened.value.id
+    const r = step === 'score' ? (await ws.mutate(CM_SCORE_STORY, { id })).contentScoreStory
+      : step === 'facts' ? (await ws.mutate(CM_EXTRACT_FACTS, { id })).contentExtractStoryFacts
+        : (await ws.mutate(CM_DRAFT_STORY, { id, locale: String(locale.value) })).contentDraftStory
+    show(r)
+    if (step === 'draft') toast.add({ title: t('content.story_draft_done'), color: 'success' })
+    await load()
+  } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) } finally { aiBusy.value = '' }
+}
+
+async function saveFacts() {
+  if (!opened.value) return
+  const list = [...facts.value]
+  if (newFact.value.trim()) list.push({ text: newFact.value.trim(), verified: true, included: true, edited: true })
+  aiBusy.value = 'save'
+  try {
+    show((await ws.mutate(CM_SAVE_FACTS, { story_id: opened.value.id, facts: list.map(f => ({ id: f.id ?? null, text: f.text, included: f.included })) })).contentSaveStoryFacts)
+    newFact.value = ''
+    toast.add({ title: t('content.saved'), color: 'success' })
+  } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) } finally { aiBusy.value = '' }
+}
+const includedFacts = computed(() => facts.value.filter(f => f.included).length)
 
 async function setStatus(s: Story, status: string, why?: string) {
   try {
@@ -67,7 +103,7 @@ async function setStatus(s: Story, status: string, why?: string) {
 async function merge() {
   if (!opened.value || !mergeWith.value) return
   try {
-    opened.value = (await ws.mutate(CM_MERGE_STORIES, { into_id: opened.value.id, from_id: mergeWith.value })).contentMergeStories
+    show((await ws.mutate(CM_MERGE_STORIES, { into_id: opened.value.id, from_id: mergeWith.value })).contentMergeStories)
     mergeWith.value = ''
     toast.add({ title: t('content.story_merged'), color: 'success' })
     await load()
@@ -80,7 +116,7 @@ async function split(item: StoryItem) {
     await ws.mutate(CM_SPLIT_STORY, { story_id: opened.value.id, item_id: item.id })
     toast.add({ title: t('content.story_split_done'), color: 'success' })
     await load()
-    opened.value = (await ws.query(CM_STORY, { id: opened.value.id })).contentStory
+    show((await ws.query(CM_STORY, { id: opened.value.id })).contentStory)
   } catch (e) { toast.add({ title: ws.errorText(e), color: 'error' }) }
 }
 
@@ -178,6 +214,42 @@ const statusColor = (s: string) => ({ inbox: 'info', selected: 'success', snooze
                 <p v-if="it.title" class="mt-1 text-sm font-medium">{{ it.title }}</p>
                 <p class="mt-1 whitespace-pre-line text-sm text-muted">{{ it.excerpt }}</p>
                 <UButton v-if="(opened.items?.length || 0) > 1" class="mt-1" size="xs" color="neutral" variant="ghost" icon="i-lucide-split" :label="t('content.story_split')" @click="split(it)" />
+              </div>
+            </div>
+
+            <div class="space-y-3 border-t border-default pt-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="text-sm font-semibold uppercase tracking-wide text-muted">{{ t('content.story_ai') }}</h4>
+                <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-gauge" :loading="aiBusy === 'score'" :disabled="!!aiBusy" :label="t('content.story_ai_score')" @click="ai('score')" />
+                <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-list-checks" :loading="aiBusy === 'facts'" :disabled="!!aiBusy" :label="t('content.story_ai_facts')" @click="ai('facts')" />
+              </div>
+              <p v-if="opened.score != null" class="text-sm"><b>{{ t('content.story_score', { n: opened.score }) }}</b><template v-if="opened.score_reason"> — {{ opened.score_reason }}</template></p>
+
+              <div v-if="facts.length || newFact" class="space-y-2">
+                <div v-for="(f, i) in facts" :key="f.id || i" class="flex items-start gap-2 rounded-lg border border-default p-2" :class="{ 'opacity-60': !f.included }">
+                  <input v-model="f.included" type="checkbox" class="mt-1.5" :aria-label="t('content.fact_include')">
+                  <div class="min-w-0 flex-1">
+                    <textarea v-model="f.text" :class="CM_FIELD" rows="2" />
+                    <p v-if="f.quote" class="mt-1 text-xs text-muted">«{{ f.quote }}»</p>
+                    <UBadge v-if="!f.verified" color="warning" variant="subtle" size="sm" :label="t('content.fact_unverified')" />
+                    <UBadge v-else-if="f.edited" color="neutral" variant="outline" size="sm" :label="t('content.fact_edited')" />
+                  </div>
+                  <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('content.delete')" @click="facts.splice(i, 1)" />
+                </div>
+                <UInput v-model="newFact" class="w-full" :placeholder="t('content.fact_add_ph')" maxlength="600" />
+                <div class="flex flex-wrap items-center gap-2">
+                  <UButton size="sm" color="neutral" variant="outline" :loading="aiBusy === 'save'" :disabled="!!aiBusy" :label="t('content.save')" @click="saveFacts" />
+                  <UButton size="sm" icon="i-lucide-pen-line" :loading="aiBusy === 'draft'" :disabled="!!aiBusy || !includedFacts" :label="t('content.story_ai_draft', { n: includedFacts })" @click="ai('draft')" />
+                </div>
+                <p class="text-xs text-muted">{{ t('content.story_ai_hint') }}</p>
+              </div>
+
+              <div v-if="opened.checks?.length" class="space-y-1">
+                <p v-for="c in opened.checks" :key="c.code" class="flex items-start gap-2 text-sm" :class="c.ok ? 'text-muted' : 'text-error'">
+                  <UIcon :name="c.ok ? 'i-lucide-check' : 'i-lucide-triangle-alert'" class="mt-0.5 shrink-0" />
+                  <span>{{ t('content.check_' + c.code + (c.ok ? '_ok' : '_fail')) }}<template v-if="c.detail">: {{ c.detail }}</template></span>
+                </p>
+                <NuxtLink v-if="opened.publication_id" class="text-sm text-primary underline" to="/admin/content/plan">{{ t('content.story_open_plan') }}</NuxtLink>
               </div>
             </div>
 

@@ -8,8 +8,10 @@ use App\Configs\Content\Models\Item;
 use App\Configs\Content\Models\PipelineRules;
 use App\Configs\Content\Models\Project;
 use App\Configs\Content\Models\Story;
+use App\Configs\Content\Models\StoryFact;
 use App\Configs\Content\Pipeline\ItemProcessor;
 use App\Configs\Content\Pipeline\Rules;
+use App\Configs\Content\Pipeline\StoryAi;
 use App\Configs\Content\Pipeline\StoryService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +23,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class StoryResolver
 {
-    public function __construct(private readonly StoryService $stories, private readonly ItemProcessor $processor) {}
+    public function __construct(private readonly StoryService $stories, private readonly ItemProcessor $processor, private readonly StoryAi $ai) {}
 
     // ------------------------------------------------------------------ сюжеты
 
@@ -84,6 +86,28 @@ final class StoryResolver
         $new = $this->stories->split(Story::query()->findOrFail($args['story_id']), Item::query()->findOrFail($args['item_id']));
 
         return $this->rows(collect([$new]), true)[0];
+    }
+
+    // ------------------------------------------------------------------ ИИ-шаги
+
+    public function score(mixed $root, array $args): array
+    {
+        return $this->rows(collect([$this->ai->score(Story::query()->findOrFail($args['id']), Auth::user())->refresh()]), true)[0];
+    }
+
+    public function extractFacts(mixed $root, array $args): array
+    {
+        return $this->rows(collect([$this->ai->extractFacts(Story::query()->findOrFail($args['id']), Auth::user())->refresh()]), true)[0];
+    }
+
+    public function saveFacts(mixed $root, array $args): array
+    {
+        return $this->rows(collect([$this->ai->saveFacts(Story::query()->findOrFail($args['story_id']), $args['facts'])->refresh()]), true)[0];
+    }
+
+    public function draft(mixed $root, array $args): array
+    {
+        return $this->rows(collect([$this->ai->draft(Story::query()->findOrFail($args['id']), $args['locale'] ?? 'ru', Auth::user())->refresh()]), true)[0];
     }
 
     /** Повторно пускает через конвейер материалы, которые не нашли проект или были отсеяны (после правки правил). */
@@ -171,8 +195,12 @@ final class StoryResolver
                 'has_updates' => $s->has_updates, 'first_seen_at' => $s->first_seen_at?->toDateTimeString(), 'last_item_at' => $s->last_item_at?->toDateTimeString(),
                 'snoozed_until' => $s->snoozed_until?->toDateTimeString(),
                 'items_count' => (int) ($counts[$s->id]->items ?? 0), 'sources_count' => (int) ($counts[$s->id]->sources ?? 0), 'items' => null,
+                'score_reason' => $s->score_reason, 'publication_id' => $s->publication_id, 'checks' => $s->checks ?? [], 'facts' => null,
             ];
             if ($detail) {
+                $row['facts'] = StoryFact::query()->where('story_id', $s->id)->orderBy('position')->get()->map(fn ($f) => [
+                    'id' => $f->id, 'item_id' => $f->item_id, 'text' => $f->text, 'quote' => $f->quote, 'verified' => $f->verified, 'included' => $f->included, 'edited' => $f->edited,
+                ])->all();
                 $row['items'] = Item::query()->join('content_story_items as si', 'si.item_id', '=', 'content_items.id')->leftJoin('content_sources as src', 'src.id', '=', 'content_items.source_id')
                     ->where('si.story_id', $s->id)->orderBy('content_items.published_at')->orderBy('content_items.id')
                     ->get(['content_items.id', 'content_items.title', 'content_items.body', 'content_items.url', 'content_items.published_at', 'content_items.received_at',

@@ -824,8 +824,43 @@ type ContentStory {
     snoozed_until: String
     items_count: Int!
     sources_count: Int!
+    "Why the scoring step gave this score"
+    score_reason: String
+    "The publication created from the story draft"
+    publication_id: Int
+    "Automatic checks of the draft: numbers, links, length, markup"
+    checks: [ContentStoryCheck!]!
+    "Only in the single-story query"
+    facts: [ContentStoryFact!]
     "Only in the single-story query"
     items: [ContentStoryItem!]
+}
+
+type ContentStoryFact {
+    id: ID!
+    item_id: Int
+    text: String!
+    "A verbatim quote from the material the fact was taken from"
+    quote: String
+    "The quote was found in the material"
+    verified: Boolean!
+    "Only included facts go into the draft"
+    included: Boolean!
+    edited: Boolean!
+}
+
+type ContentStoryCheck {
+    "numbers | links | length | markup"
+    code: String!
+    ok: Boolean!
+    detail: String
+}
+
+input ContentStoryFactInput {
+    "Omit for a new fact written by the editor"
+    id: ID
+    text: String!
+    included: Boolean = true
 }
 
 type ContentStoryItem {
@@ -911,6 +946,26 @@ extend type Query {
 }
 
 extend type Mutation {
+    "Step 6: score 0-100 with a reason, category and city (AI gateway)"
+    contentScoreStory(id: ID!): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@score")
+
+    "Step 7: facts with verbatim quotes; facts edited by hand are kept"
+    contentExtractStoryFacts(id: ID!): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@extractFacts")
+
+    "Replaces the set of facts: toggled, edited, added; the ones not listed are removed"
+    contentSaveStoryFacts(story_id: ID! facts: [ContentStoryFactInput!]!): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@saveFacts")
+
+    "Steps 8-9: draft from included facts only, plus automatic checks; creates a draft publication"
+    contentDraftStory(id: ID! locale: String): ContentStory!
+        @guard @can(ability: "content.manage", model: "Tenant")
+        @field(resolver: "App\\Configs\\Content\\GraphQL\\Resolvers\\StoryResolver@draft")
+
     "inbox | selected | dismissed | snoozed"
     contentSetStoryStatus(id: ID! status: String! reason: String snoozed_until: String): ContentStory!
         @guard @can(ability: "content.manage", model: "Tenant")
