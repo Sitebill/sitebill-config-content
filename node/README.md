@@ -40,6 +40,7 @@ docker run -d --restart unless-stopped --name content-node \
 | `rss` | RSS 2.0, Atom, RDF | `full_text`, `text_selector`, `min_text_chars` |
 | `sitemap` | `sitemap.xml` и индекс карт; текст берётся со страницы | `url_pattern`, `text_selector`, `min_text_chars` |
 | `html` | страница сама как материал или список ссылок | `links_selector`, `url_pattern`, `text_selector` |
+| `jsonfeed` | [JSON Feed](https://www.jsonfeed.org/version/1.1/) | `min_text_chars` |
 | `api` | JSON-список | `items_path`, `fields`, `auth`, `since_param`, `origin` |
 
 Правила, которые узел соблюдает всегда: честный `User-Agent` из настроек фабрики, `robots.txt` на каждом адресе и редиректе
@@ -48,6 +49,8 @@ docker run -d --restart unless-stopped --name content-node \
 Тексты материалов не попадают в логи и в сообщения об ошибках.
 
 ## Свой адаптер
+
+Подробное руководство с примером и чек-листом: [docs/NODE_ADAPTERS.md](../docs/NODE_ADAPTERS.md).
 
 Адаптер — функция `fetch(ctx) -> Result` в `content_node/adapters/` (см. `rss.py`) и строка в реестре `adapters()`.
 Возвращает материалы (формат приёма), новый курсор и признак `partial`, если собрана не вся порция.

@@ -9,7 +9,7 @@ const { t } = useI18n()
 const ws = useContentWorkspace()
 const toast = useToast()
 
-const ADAPTERS = ['rss', 'sitemap', 'html', 'api', 'telegram'] as const
+const ADAPTERS = ['rss', 'sitemap', 'html', 'api', 'jsonfeed', 'telegram'] as const
 const TRUSTS = ['unknown', 'official', 'media', 'social'] as const
 const f = reactive({
   name: props.source?.name || '', adapter: props.source?.adapter || 'rss', url: props.source?.url || '', trust: props.source?.trust || 'media',

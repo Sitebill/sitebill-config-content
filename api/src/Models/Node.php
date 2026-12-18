@@ -18,7 +18,7 @@ class Node extends Model
     public const CODE_TTL_MINUTES = 30;
     public const HEARTBEAT_EVERY = 30;
     public const COMMANDS = ['pause', 'resume', 'drain', 'reload_config', 'shutdown'];
-    public const ADAPTERS = ['rss', 'sitemap', 'html', 'api', 'telegram'];
+    public const ADAPTERS = ['rss', 'sitemap', 'html', 'api', 'jsonfeed', 'telegram'];
 
     protected $table = 'content_nodes';
 

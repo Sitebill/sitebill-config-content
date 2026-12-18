@@ -925,6 +925,7 @@
     "tg_help_2b": "and sign in with that account by phone number: Telegram sends a code to the app.",
     "tg_help_3": "Click \"API development tools\" and create an application (any title and short name, platform Other). Copy api_id and api_hash from there.",
     "tg_help_4": "Enter them here with the account phone number (with country code) and click \"Get code\".",
-    "tg_help_5": "The code arrives in Telegram on that account: enter it at the next step, plus the cloud password if two-step verification is on."
+    "tg_help_5": "The code arrives in Telegram on that account: enter it at the next step, plus the cloud password if two-step verification is on.",
+    "nsrc_adapter_jsonfeed": "JSON Feed"
   }
 }

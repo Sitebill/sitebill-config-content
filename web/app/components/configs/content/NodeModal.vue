@@ -10,7 +10,7 @@ const { t } = useI18n()
 const ws = useContentWorkspace()
 const toast = useToast()
 
-const ADAPTERS = ['rss', 'sitemap', 'html', 'api', 'telegram'] as const
+const ADAPTERS = ['rss', 'sitemap', 'html', 'api', 'jsonfeed', 'telegram'] as const
 const f = reactive({
   name: props.node?.name || '',
   concurrency: String(props.node?.concurrency ?? 2),
